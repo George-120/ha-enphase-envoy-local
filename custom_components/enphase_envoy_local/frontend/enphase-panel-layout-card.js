@@ -17,7 +17,7 @@
  *   demo: false                                    # fake sunny values (screenshots)
  */
 
-const CARD_VERSION = "1.27.1";
+const CARD_VERSION = "1.29.0";
 const TAG = "enphase-panel-layout-card";
 
 const PHASE_COLORS = { L1: "#8d6e63", L2: "#455a64", L3: "#9e9e9e" };
@@ -4353,6 +4353,10 @@ class EnphaseEarningsCard extends EnphaseBaseCard {
     return (EARN_T[(this._locale() || "en").slice(0, 2)] || EARN_T.en)[key] || EARN_T.en[key];
   }
 
+  _fin(key) {
+    return (FIN_T[(this._locale() || "en").slice(0, 2)] || FIN_T.en)[key] || FIN_T.en[key];
+  }
+
   set hass(hass) {
     this._hass = hass;
     if (!this._built) this._build();
@@ -4372,6 +4376,11 @@ class EnphaseEarningsCard extends EnphaseBaseCard {
           <button class="tile t-year"><span>${esc(this._e("year"))}</span><b>–</b><small></small></button>
           <button class="tile t-total"><span>${esc(this._e("total"))}</span><b>–</b><small></small></button>
         </div>
+        <div class="tiles t2">
+          <button class="tile t-yday"><span>${esc(this._fin("yesterday"))}</span><b>–</b></button>
+          <button class="tile t-ftoday"><span>${esc(this._fin("expected_today"))}</span><b>–</b><small></small></button>
+          <button class="tile t-ftom"><span>${esc(this._fin("expected_tomorrow"))}</span><b>–</b><small></small></button>
+        </div>
         <div class="chart"><div class="cap">${esc(this._e("prices"))}</div><svg viewBox="0 0 300 70" preserveAspectRatio="none"></svg>
           <div class="axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></div>
         <div class="msg" hidden>${esc(this._e("noprices"))}</div>
@@ -4383,6 +4392,9 @@ class EnphaseEarningsCard extends EnphaseBaseCard {
     q(".t-year").addEventListener("click", () => this._more(gw().earnings_year));
     q(".t-total").addEventListener("click", () => this._more(gw().earnings_total));
     q(".pnow").addEventListener("click", () => this._more(gw().electricity_price));
+    q(".t-yday").addEventListener("click", () => this._more(gw().earnings_yesterday));
+    q(".t-ftoday").addEventListener("click", () => this._more(gw().forecast_earnings_today));
+    q(".t-ftom").addEventListener("click", () => this._more(gw().forecast_earnings_tomorrow));
     this._built = true;
   }
 
@@ -4411,6 +4423,19 @@ class EnphaseEarningsCard extends EnphaseBaseCard {
       (exportPrice != null && Math.abs(exportPrice - price) > 0.0005 ? ` <span class="cap">· ${esc(this._e("exportp"))}</span> <b>${eur(exportPrice, 3)}</b>` : "");
     const neg = this._gState("exporting_at_negative_price")?.state === "on";
     q(".alert").hidden = !neg;
+    const gw = this._layout().attributes.gateway || {};
+    q(".t2").hidden = !gw.earnings_yesterday;
+    q(".t-yday b").textContent = eur(this._g("earnings_yesterday"));
+    const kwh = (key) => {
+      const v = this._gState(key)?.attributes.energy;
+      return v == null ? "" : `${fmt(v, 1)} kWh`;
+    };
+    q(".t-ftoday").hidden = q(".t-ftom").hidden = !gw.forecast_earnings_today;
+    q(".t-ftoday b").textContent = eur(this._g("forecast_earnings_today"));
+    q(".t-ftoday small").textContent = kwh("forecast_earnings_today");
+    const tomorrow = this._g("forecast_earnings_tomorrow");
+    q(".t-ftom b").textContent = eur(tomorrow);
+    q(".t-ftom small").textContent = tomorrow == null ? this._fin("later") : kwh("forecast_earnings_tomorrow");
     this._chart(this._gState("electricity_price")?.attributes.prices || []);
   }
 
@@ -4453,6 +4478,7 @@ const EARN_STYLE = `
   .eur { font-size: 2.4rem; font-weight: 300; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: rgb(var(--sun)); }
   .split { font-size: .78rem; color: var(--secondary-text-color); }
   .tiles { display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin-top: 10px; }
+  .tiles[hidden], .tile[hidden] { display:none; }
   .tile { display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding: 10px 11px; border-radius: 12px; cursor:pointer; text-align:left; min-width:0; }
   .tile span, .tile small { font-size: .72rem; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
   .tile b { font-size: 1.05rem; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -4465,6 +4491,421 @@ const EARN_STYLE = `
   .chart .now { stroke: rgba(var(--ink), .8); stroke-width: 1; stroke-dasharray: 2 2; }
   .axis { display:flex; justify-content:space-between; font-size: .68rem; color: var(--secondary-text-color); margin-top: 2px; }
   :host([size="small"]) .tiles { grid-template-columns: 1fr; }
+`;
+
+/* ===================================================================
+ * Money cards: earnings history, payback and the electricity bill.
+ * They read the earnings sensors (day-ahead prices) of the integration.
+ * =================================================================== */
+
+const FIN_T = {
+  en: { history: "Earnings history", days: "Days", months: "Months", years: "Years", total: "Earned", saved: "Self-use",
+        exported: "Export", perkwh: "per kWh", best: "Best day", avg: "Average per day", yesterday: "Yesterday",
+        last_month: "Last month", last_year: "Last year", nodata: "No earnings history yet. It is filled in from your statistics shortly after the start.",
+        payback: "Payback", invested: "Investment", earned: "Earned back", togo: "Still to go", ready: "Earned back on",
+        pace: "Pace", peryear: "per year", done: "Earned back", setinv: "Enter what the system cost under Configure → Earnings in euro to see the payback.",
+        since: "since", bill: "Electricity bill", today: "Today", month: "This month", year: "This year",
+        without: "Without solar panels", withp: "With solar panels", diff: "Your panels made the difference of",
+        grid: "Power from the grid", back: "Export revenue", selfuse: "Saved by self-use", negative: "Export at negative prices",
+        credit: "you get money back", nobill: "No grid meter found: the bill needs the power taken from the grid (consumption CTs or your own meter).",
+        expected_today: "Expected today", expected_tomorrow: "Expected tomorrow", later: "prices after 13:00", lower: "lower" },
+  nl: { history: "Opbrengst in euro's", days: "Dagen", months: "Maanden", years: "Jaren", total: "Opgebracht", saved: "Eigen verbruik",
+        exported: "Teruglevering", perkwh: "per kWh", best: "Beste dag", avg: "Gemiddeld per dag", yesterday: "Gisteren",
+        last_month: "Vorige maand", last_year: "Vorig jaar", nodata: "Nog geen historie. Die wordt kort na de start aangevuld uit je statistieken.",
+        payback: "Terugverdienen", invested: "Investering", earned: "Terugverdiend", togo: "Nog te gaan", ready: "Terugverdiend op",
+        pace: "Tempo", peryear: "per jaar", done: "Terugverdiend", setinv: "Vul bij Configureren → Opbrengst in euro's in wat de installatie kostte om de terugverdientijd te zien.",
+        since: "sinds", bill: "Stroomrekening", today: "Vandaag", month: "Deze maand", year: "Dit jaar",
+        without: "Zonder zonnepanelen", withp: "Met zonnepanelen", diff: "Je panelen schelen",
+        grid: "Stroom van het net", back: "Opbrengst teruglevering", selfuse: "Bespaard door eigen verbruik", negative: "Teruglevering bij negatieve prijs",
+        credit: "je krijgt geld terug", nobill: "Geen netmeter gevonden: voor de rekening is de afname van het net nodig (verbruiks-CT's of je eigen meter).",
+        expected_today: "Verwacht vandaag", expected_tomorrow: "Verwacht morgen", later: "prijzen na 13:00", lower: "lager" },
+  de: { history: "Ertrag in Euro", days: "Tage", months: "Monate", years: "Jahre", total: "Ertrag", saved: "Eigenverbrauch",
+        exported: "Einspeisung", perkwh: "je kWh", best: "Bester Tag", avg: "Durchschnitt pro Tag", yesterday: "Gestern",
+        last_month: "Letzter Monat", last_year: "Letztes Jahr", nodata: "Noch kein Verlauf. Er wird kurz nach dem Start aus deinen Statistiken ergänzt.",
+        payback: "Amortisation", invested: "Investition", earned: "Amortisiert", togo: "Noch offen", ready: "Amortisiert am",
+        pace: "Tempo", peryear: "pro Jahr", done: "Amortisiert", setinv: "Trage unter Konfigurieren → Ertrag in Euro ein, was die Anlage gekostet hat, um die Amortisation zu sehen.",
+        since: "seit", bill: "Stromrechnung", today: "Heute", month: "Diesen Monat", year: "Dieses Jahr",
+        without: "Ohne Solaranlage", withp: "Mit Solaranlage", diff: "Deine Anlage spart",
+        grid: "Strom aus dem Netz", back: "Einspeiseerlös", selfuse: "Gespart durch Eigenverbrauch", negative: "Einspeisung bei negativem Preis",
+        credit: "du bekommst Geld zurück", nobill: "Kein Netzzähler gefunden: für die Rechnung wird der Netzbezug benötigt (Verbrauchs-Stromwandler oder eigener Zähler).",
+        expected_today: "Heute erwartet", expected_tomorrow: "Morgen erwartet", later: "Preise ab 13:00", lower: "niedriger" },
+};
+
+class EnphaseMoneyCard extends EnphaseBaseCard {
+  _f(key) {
+    return (FIN_T[(this._locale() || "en").slice(0, 2)] || FIN_T.en)[key] || FIN_T.en[key];
+  }
+
+  _eur(v, d = 2) {
+    return v == null || !Number.isFinite(v) ? "–" : v.toLocaleString(this._locale(), { style: "currency", currency: "EUR", minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+
+  _id(key) {
+    return this._layout()?.attributes.gateway?.[key];
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._built) this._build();
+    this._update();
+  }
+}
+
+/* -------------------------------------------------------------------
+ * Earnings history: stacked bars (self-use + export) per day, month or year.
+ *   type: custom:enphase-earnings-history-card
+ * ------------------------------------------------------------------- */
+class EnphaseEarningsHistoryCard extends EnphaseMoneyCard {
+  getCardSize() {
+    return 7;
+  }
+
+  _build() {
+    this._tab = this._tab || this._config.view || "months";
+    this._year = this._year || new Date().getFullYear();
+    this.shadowRoot.innerHTML = `
+      <style>${SIZE_STYLE}${XSTYLE}${ENERGY_STYLE}${FIN_STYLE}${GLASS}${CLEAN}</style>
+      <ha-card>
+        <div class="top">
+          <div class="title">${esc(this._config.title || this._f("history"))}</div>
+          <div class="seg">${["days", "months", "years"].map((t) => `<button data-t="${t}">${esc(this._f(t))}</button>`).join("")}</div>
+        </div>
+        <div class="mhead"><button class="nav prev"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button>
+          <div class="mtitle"></div>
+          <button class="nav next"><svg viewBox="0 0 24 24"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4L13.2 12z"/></svg></button></div>
+        <div class="figs"></div>
+        <div class="fbars"></div>
+        <div class="legend"><span><i class="lg s"></i>${esc(this._f("saved"))}</span><span><i class="lg e"></i>${esc(this._f("exported"))}</span></div>
+        <div class="recs frecs"></div>
+        <div class="msg" hidden>${esc(this._f("nodata"))}</div>
+      </ha-card>`;
+    const root = this.shadowRoot;
+    root.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => {
+      this._tab = b.dataset.t; this._sel = null; this._sig = null; this._update();
+    }));
+    root.querySelector(".prev").addEventListener("click", () => { this._year -= 1; this._sel = null; this._sig = null; this._update(); });
+    root.querySelector(".next").addEventListener("click", () => { this._year += 1; this._sel = null; this._sig = null; this._update(); });
+    root.querySelector(".fbars").addEventListener("click", (e) => {
+      const bar = e.target.closest(".fb");
+      if (!bar) return;
+      this._sel = this._sel === bar.dataset.k ? null : bar.dataset.k;
+      this._sig = null;
+      this._update();
+    });
+    this._built = true;
+  }
+
+  _rows() {
+    const months = this._gState("earnings_total")?.attributes.months || [];
+    const loc = this._locale();
+    if (this._tab === "days") {
+      return (this._gState("earnings_month")?.attributes.days || []).slice(-31).map(([k, s, e, kwh]) => {
+        const d = new Date(`${k}T12:00:00`);
+        return { k, s, e, kwh, label: String(d.getDate()), name: d.toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "long" }) };
+      });
+    }
+    if (this._tab === "years") {
+      const years = {};
+      for (const [k, s, e, kwh] of months) {
+        const y = (years[k.slice(0, 4)] = years[k.slice(0, 4)] || { k: k.slice(0, 4), s: 0, e: 0, kwh: 0 });
+        y.s += s; y.e += e; y.kwh += kwh;
+      }
+      return Object.values(years).map((y) => ({ ...y, label: y.k, name: y.k }));
+    }
+    const byKey = Object.fromEntries(months.map((m) => [m[0], m]));
+    return Array.from({ length: 12 }, (_, i) => {
+      const k = `${this._year}-${String(i + 1).padStart(2, "0")}`;
+      const m = byKey[k] || [k, 0, 0, 0];
+      const d = new Date(this._year, i, 1);
+      return { k, s: m[1], e: m[2], kwh: m[3], label: d.toLocaleDateString(loc, { month: "short" }).replace(".", ""),
+               name: d.toLocaleDateString(loc, { month: "long", year: "numeric" }) };
+    });
+  }
+
+  _update() {
+    if (!this._built || !this._layout()) return;
+    const q = (s) => this.shadowRoot.querySelector(s);
+    const months = this._gState("earnings_total")?.attributes.months || [];
+    const rows = this._rows();
+    const sig = JSON.stringify([this._tab, this._year, this._sel, rows, this._g("earnings_best_day"), this._g("earnings_average_day")]);
+    if (sig === this._sig) return;
+    this._sig = sig;
+    const empty = !months.length;
+    q(".msg").hidden = !empty;
+    for (const s of [".mhead", ".figs", ".fbars", ".legend", ".frecs"]) q(s).hidden = empty;
+    if (empty) return;
+    this.shadowRoot.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("on", b.dataset.t === this._tab));
+    const first = Number(months[0][0].slice(0, 4)), last = new Date().getFullYear();
+    this._year = Math.min(last, Math.max(first, this._year));
+    const byYear = this._tab === "months";
+    q(".prev").style.visibility = byYear ? "visible" : "hidden";
+    q(".next").style.visibility = byYear ? "visible" : "hidden";
+    q(".prev").disabled = this._year <= first;
+    q(".next").disabled = this._year >= last;
+    const picked = rows.find((r) => r.k === this._sel);
+    const shown = picked ? [picked] : rows;
+    const sum = shown.reduce((a, r) => ({ s: a.s + r.s, e: a.e + r.e, kwh: a.kwh + r.kwh }), { s: 0, e: 0, kwh: 0 });
+    q(".mtitle").textContent = picked ? picked.name
+      : byYear ? String(this._year) : this._tab === "days" ? this._f("days") : `${first} – ${last}`;
+    const total = sum.s + sum.e;
+    q(".figs").innerHTML = `
+      <div><b class="big sunc">${this._eur(total, total >= 1000 ? 0 : 2)}</b><span class="cap">${esc(this._f("total").toLowerCase())}</span></div>
+      <div><b>${this._eur(sum.s, 0)}</b><span class="cap">${esc(this._f("saved").toLowerCase())}</span></div>
+      <div><b>${this._eur(sum.e, 0)}</b><span class="cap">${esc(this._f("exported").toLowerCase())}</span></div>
+      <div><b>${fmt(sum.kwh, 0)}</b><span class="cap">kWh</span></div>
+      ${sum.kwh > 1 ? `<div><b>${this._eur(total / sum.kwh, 3)}</b><span class="cap">${esc(this._f("perkwh"))}</span></div>` : ""}`;
+    const hi = Math.max(0.01, ...rows.map((r) => Math.max(r.s, 0) + Math.max(r.e, 0)));
+    const lo = Math.min(0, ...rows.map((r) => Math.min(r.e, 0)));
+    const span = hi - lo;
+    const zero = (-lo / span) * 100;
+    const bars = q(".fbars");
+    bars.style.gridTemplateColumns = `repeat(${rows.length}, minmax(0, 1fr))`;
+    bars.classList.toggle("dense", rows.length > 14);
+    bars.innerHTML = rows.map((r) => {
+      const sH = (Math.max(r.s, 0) / span) * 100, eH = (Math.abs(r.e) / span) * 100;
+      const t = r.s + r.e;
+      const neg = r.e < 0;
+      return `<button class="fb${r.k === this._sel ? " on" : ""}${this._sel && r.k !== this._sel ? " dim" : ""}" data-k="${esc(r.k)}" title="${esc(r.name)}: ${this._eur(t)}">
+        <b>${t ? fmt(t, Math.abs(t) < 10 ? 1 : 0) : ""}</b>
+        <span class="col" style="--zero:${zero.toFixed(2)}%">
+          ${neg ? "" : `<i class="e" style="height:${eH.toFixed(2)}%;bottom:calc(${zero.toFixed(2)}% + ${sH.toFixed(2)}%)"></i>`}
+          <i class="s" style="height:${sH.toFixed(2)}%;bottom:${zero.toFixed(2)}%"></i>
+          ${neg ? `<i class="e neg" style="height:${eH.toFixed(2)}%;top:${(100 - zero).toFixed(2)}%"></i>` : ""}
+        </span>
+        <small>${esc(r.label)}</small></button>`;
+    }).join("");
+    const best = this._gState("earnings_best_day");
+    const bestDate = best?.attributes.date ? new Date(`${best.attributes.date}T12:00:00`).toLocaleDateString(this._locale(), { day: "numeric", month: "short", year: "numeric" }) : "";
+    const rec = (ico, label, value, small = "") =>
+      `<div class="rec"><div class="ico">${ico}</div><div><small>${esc(label)}</small><b>${value}</b>${small ? `<small>${esc(small)}</small>` : ""}</div></div>`;
+    q(".frecs").innerHTML =
+      rec("🏆", this._f("best"), this._eur(this._g("earnings_best_day")), bestDate) +
+      rec("📈", this._f("avg"), this._eur(this._g("earnings_average_day"))) +
+      rec("🌙", this._f("yesterday"), this._eur(this._g("earnings_yesterday"))) +
+      rec("🗓️", this._f("last_month"), this._eur(this._g("earnings_last_month"), 0)) +
+      rec("⏮️", this._f("last_year"), this._eur(this._g("earnings_last_year"), 0));
+  }
+}
+
+/* -------------------------------------------------------------------
+ * Payback: how far the investment is earned back.
+ *   type: custom:enphase-payback-card
+ * ------------------------------------------------------------------- */
+class EnphasePaybackCard extends EnphaseMoneyCard {
+  getCardSize() {
+    return 5;
+  }
+
+  _build() {
+    const R = 52, C = 2 * Math.PI * R;
+    this.shadowRoot.innerHTML = `
+      <style>${SIZE_STYLE}${XSTYLE}${FIN_STYLE}${GLASS}${CLEAN}</style>
+      <ha-card>
+        <div class="top"><div class="title">${esc(this._config.title || this._f("payback"))}</div><span class="cap psince"></span></div>
+        <div class="pay">
+          <svg class="ring" viewBox="0 0 130 130">
+            <defs><linearGradient id="pg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#45D69A"/></linearGradient></defs>
+            <circle class="rt" cx="65" cy="65" r="${R}"/>
+            <circle class="rv" cx="65" cy="65" r="${R}" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${C.toFixed(2)}" transform="rotate(-90 65 65)"/>
+            <text class="rp" x="65" y="63" text-anchor="middle">–</text>
+            <text class="rl" x="65" y="82" text-anchor="middle">${esc(this._f("earned").toLowerCase())}</text>
+          </svg>
+          <div class="prow">
+            <button class="tile p-earned"><span>${esc(this._f("earned"))}</span><b>–</b></button>
+            <button class="tile p-inv"><span>${esc(this._f("invested"))}</span><b>–</b></button>
+            <button class="tile p-togo"><span>${esc(this._f("togo"))}</span><b>–</b></button>
+            <button class="tile p-date"><span>${esc(this._f("ready"))}</span><b>–</b><small></small></button>
+          </div>
+        </div>
+        <div class="splitbar"><i class="s"></i><i class="e"></i></div>
+        <div class="legend"><span><i class="lg s"></i><span class="ls"></span></span><span><i class="lg e"></i><span class="le"></span></span><span class="pace"></span></div>
+        <div class="msg" hidden>${esc(this._f("setinv"))}</div>
+      </ha-card>`;
+    const q = (s) => this.shadowRoot.querySelector(s);
+    q(".p-earned").addEventListener("click", () => this._more(this._id("earnings_total")));
+    q(".p-togo").addEventListener("click", () => this._more(this._id("investment_remaining")));
+    q(".p-date").addEventListener("click", () => this._more(this._id("payback_date")));
+    q(".ring").addEventListener("click", () => this._more(this._id("investment_recovered")));
+    this._C = C;
+    this._built = true;
+  }
+
+  _update() {
+    if (!this._built || !this._layout()) return;
+    const q = (s) => this.shadowRoot.querySelector(s);
+    const loc = this._locale();
+    const totalState = this._gState("earnings_total");
+    const total = this._g("earnings_total");
+    const investment = totalState?.attributes.investment;
+    const pct = this._g("investment_recovered") ?? (investment && total != null ? (total / investment) * 100 : null);
+    q(".msg").hidden = !!investment;
+    q(".rv").style.strokeDashoffset = String(this._C * (1 - Math.min(1, Math.max(0, (pct || 0) / 100))));
+    q(".rp").textContent = pct == null ? this._eur(total, 0) : `${fmt(pct, pct < 10 ? 1 : 0)}%`;
+    q(".p-earned b").textContent = this._eur(total, 0);
+    q(".p-inv b").textContent = investment ? this._eur(investment, 0) : "–";
+    const togo = this._g("investment_remaining");
+    q(".p-togo b").textContent = investment ? this._eur(togo ?? Math.max(0, investment - (total || 0)), 0) : "–";
+    const date = this._gState("payback_date")?.state;
+    const years = this._g("payback_years");
+    const done = investment && total != null && total >= investment;
+    q(".p-date b").textContent = done ? `✓ ${this._f("done")}`
+      : date && !["unknown", "unavailable"].includes(date) ? new Date(`${date}T12:00:00`).toLocaleDateString(loc, { month: "short", year: "numeric" }) : "–";
+    q(".p-date small").textContent = !done && years != null ? `${fmt(years, 1)} ${this._e_years()}` : "";
+    const since = totalState?.attributes.since;
+    q(".psince").textContent = since ? `${this._f("since")} ${new Date(since).toLocaleDateString(loc, { month: "long", year: "numeric" })}` : "";
+    const saved = this._g("savings_total") || 0, exported = Math.max(0, this._g("export_revenue_total") || 0);
+    const both = saved + exported;
+    q(".splitbar .s").style.width = both ? `${(saved / both) * 100}%` : "0";
+    q(".splitbar .e").style.width = both ? `${(exported / both) * 100}%` : "0";
+    q(".ls").textContent = `${this._f("saved")} ${this._eur(saved, 0)}`;
+    q(".le").textContent = `${this._f("exported")} ${this._eur(exported, 0)}`;
+    const days = since ? (Date.now() - Date.parse(since)) / 86400000 : 0;
+    q(".pace").textContent = days > 30 && total ? `${this._f("pace")}: ${this._eur((total / days) * 365, 0)} ${this._f("peryear")}` : "";
+  }
+
+  _e_years() {
+    return (EARN_T[(this._locale() || "en").slice(0, 2)] || EARN_T.en).years;
+  }
+}
+
+/* -------------------------------------------------------------------
+ * Electricity bill: what the grid cost with and without the panels.
+ *   type: custom:enphase-bill-card
+ * ------------------------------------------------------------------- */
+class EnphaseBillCard extends EnphaseMoneyCard {
+  getCardSize() {
+    return 5;
+  }
+
+  _build() {
+    this._tab = this._tab || this._config.period || "month";
+    this.shadowRoot.innerHTML = `
+      <style>${SIZE_STYLE}${XSTYLE}${ENERGY_STYLE}${FIN_STYLE}${GLASS}${CLEAN}</style>
+      <ha-card>
+        <div class="top">
+          <div class="title">${esc(this._config.title || this._f("bill"))}</div>
+          <div class="seg">${["today", "month", "year"].map((t) => `<button data-t="${t}">${esc(this._f(t))}</button>`).join("")}</div>
+        </div>
+        <div class="bill">
+          <div class="hero bhero"><span class="cap">${esc(this._f("diff"))}</span><b class="eur">–</b><span class="split bpct"></span></div>
+          <div class="cmp">
+            <div class="crow"><span>${esc(this._f("without"))}</span><div class="ctrack"><i class="without"></i></div><b class="v-without">–</b></div>
+            <div class="crow"><span>${esc(this._f("withp"))}</span><div class="ctrack"><i class="with"></i></div><b class="v-with">–</b></div>
+          </div>
+          <div class="lines">
+            <button class="ln l-grid"><span>${esc(this._f("grid"))}</span><b>–</b></button>
+            <button class="ln l-back"><span>${esc(this._f("back"))}</span><b>–</b></button>
+            <button class="ln l-self"><span>${esc(this._f("selfuse"))}</span><b>–</b></button>
+            <button class="ln l-neg"><span>${esc(this._f("negative"))}</span><b>–</b></button>
+          </div>
+        </div>
+        <div class="msg" hidden>${esc(this._f("nobill"))}</div>
+      </ha-card>`;
+    const root = this.shadowRoot;
+    root.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => { this._tab = b.dataset.t; this._update(); }));
+    const key = (base) => `${base}_${this._tab}`;
+    root.querySelector(".l-grid").addEventListener("click", () => this._more(this._id(key("grid_cost"))));
+    root.querySelector(".l-back").addEventListener("click", () => this._more(this._id(key("export_revenue"))));
+    root.querySelector(".l-self").addEventListener("click", () => this._more(this._id(key("savings"))));
+    root.querySelector(".l-neg").addEventListener("click", () => this._more(this._id(key("negative_price_cost"))));
+    root.querySelector(".bhero").addEventListener("click", () => this._more(this._id(key("earnings"))));
+    this._built = true;
+  }
+
+  _update() {
+    if (!this._built || !this._layout()) return;
+    const q = (s) => this.shadowRoot.querySelector(s);
+    this.shadowRoot.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("on", b.dataset.t === this._tab));
+    const p = this._tab;
+    const grid = this._g(`grid_cost_${p}`);
+    q(".msg").hidden = grid != null;
+    q(".bill").hidden = grid == null;
+    if (grid == null) return;
+    const saved = this._g(`savings_${p}`) || 0, back = this._g(`export_revenue_${p}`) || 0;
+    const without = grid + saved, withPanels = grid - back;
+    const diff = saved + back;
+    q(".eur").textContent = this._eur(diff, Math.abs(diff) >= 1000 ? 0 : 2);
+    q(".bpct").textContent = without > 0.005 ? `${fmt(Math.min(999, (diff / without) * 100), 0)}% ${this._f("lower")}` : "";
+    const scale = Math.max(without, Math.abs(withPanels), 0.01);
+    q(".without").style.width = `${(Math.max(0, without) / scale) * 100}%`;
+    q(".with").style.width = `${(Math.abs(withPanels) / scale) * 100}%`;
+    q(".with").classList.toggle("credit", withPanels < 0);
+    q(".v-without").textContent = this._eur(without);
+    q(".v-with").textContent = this._eur(withPanels);
+    q(".v-with").title = withPanels < 0 ? this._f("credit") : "";
+    q(".v-with").classList.toggle("good", withPanels < 0);
+    q(".l-grid b").textContent = this._eur(grid);
+    q(".l-back b").textContent = `− ${this._eur(back)}`;
+    q(".l-self b").textContent = this._eur(saved);
+    const neg = p === "month" ? null : this._g(`negative_price_cost_${p}`);
+    q(".l-neg").hidden = !(neg > 0.005);
+    q(".l-neg b").textContent = this._eur(neg);
+  }
+}
+
+const FIN_STYLE = `
+  .top { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom: 12px; }
+  [hidden] { display:none !important; }
+  .sunc { color: rgb(var(--sun)); }
+  .figs b { font-variant-numeric: tabular-nums; }
+  .fbars { display:grid; gap: 6px; height: 200px; align-items: stretch; }
+  .fbars.dense { gap: 3px; }
+  .fb { display:flex; flex-direction:column; align-items:center; gap: 3px; min-width:0; padding:0; border:0; background:none; cursor:pointer; }
+  .fb b { font-size: .62rem; font-weight: 600; font-variant-numeric: tabular-nums; min-height: 1em; white-space: nowrap; }
+  .fbars.dense .fb b { display:none; }
+  .fb small { font-size: .65rem; color: var(--secondary-text-color); text-transform: capitalize; white-space: nowrap; }
+  .fbars.dense .fb:nth-child(even) small { visibility: hidden; }
+  .fb .col { position: relative; flex: 1; width: 100%; }
+  .fb .col::after { content:""; position:absolute; left:0; right:0; bottom: var(--zero); border-top: 1px solid rgba(var(--ink), .14); }
+  .fb .col i { position:absolute; left: 14%; right: 14%; min-height: 0; transition: height .6s ease, bottom .6s ease; }
+  .fbars.dense .fb .col i { left: 6%; right: 6%; }
+  .fb i.s { background: linear-gradient(180deg, #ffd27a, rgb(var(--sun)) 60%, #e08900); border-radius: 3px 3px 2px 2px; }
+  .fb i.e { background: linear-gradient(180deg, #8cc4ff, #5AA9FF); border-radius: 5px 5px 0 0; }
+  .fb i.e.neg { background: #FF5C61; border-radius: 0 0 4px 4px; }
+  .fb.dim { opacity: .35; }
+  .fb.on .col i { box-shadow: 0 0 12px rgba(var(--sun), .5); }
+  .legend { display:flex; gap: 14px; margin-top: 8px; font-size: .75rem; color: var(--secondary-text-color); flex-wrap: wrap; align-items:center; }
+  .lg { display:inline-block; width: 12px; height: 8px; border-radius: 3px; margin-right: 5px; }
+  .lg.s { background: rgb(var(--sun)); } .lg.e { background: #5AA9FF; }
+  .legend .pace { margin-left: auto; }
+  .frecs { margin-top: 14px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .frecs .rec { padding: 10px; } .frecs .rec .ico { width: 34px; height: 34px; font-size: 1.1rem; }
+  .pay { display:flex; gap: 16px; align-items:center; flex-wrap: wrap; }
+  .ring { width: 150px; height: 150px; flex: none; cursor: pointer; margin: 0 auto; }
+  .ring .rt { fill:none; stroke: rgba(var(--ink), .1); stroke-width: 11; }
+  .ring .rv { fill:none; stroke: url(#pg); stroke-width: 11; stroke-linecap: round; transition: stroke-dashoffset 1.2s ease; }
+  .ring .rp { font-size: 24px; font-weight: 600; fill: var(--primary-text-color); font-variant-numeric: tabular-nums; }
+  .ring .rl { font-size: 9px; fill: var(--secondary-text-color); }
+  .prow { flex: 1 1 220px; display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tile { display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding: 10px 11px; border-radius: 12px; cursor:pointer; text-align:left; min-width:0; }
+  .tile span, .tile small { font-size: .72rem; color: var(--secondary-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  .tile b { font-size: 1.05rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .splitbar { display:flex; height: 10px; border-radius: 999px; overflow:hidden; margin-top: 14px; background: rgba(var(--ink), .08); }
+  .splitbar i { display:block; height:100%; transition: width .8s ease; }
+  .splitbar .s { background: linear-gradient(90deg, #e08900, rgb(var(--sun))); } .splitbar .e { background: #5AA9FF; }
+  .hero { width:100%; box-sizing:border-box; display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding: 14px 16px; border-radius: 16px; cursor:pointer;
+          text-align:left; background: linear-gradient(150deg, rgba(69,214,154,.2), rgba(69,214,154,.04)); border: 1px solid rgba(69,214,154,.35); }
+  .hero .eur { font-size: 2.2rem; font-weight: 300; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: #45D69A; }
+  .hero .split { font-size: .78rem; color: var(--secondary-text-color); }
+  .cmp { display:flex; flex-direction:column; gap: 10px; margin: 14px 0 6px; }
+  .crow { display:grid; grid-template-columns: minmax(0, 11.5em) 1fr auto; gap: 10px; align-items:center; font-size: .82rem; }
+  .crow span { color: var(--secondary-text-color); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .crow b { font-variant-numeric: tabular-nums; min-width: 5.2em; text-align:right; }
+  .crow b.good { color: #45D69A; }
+  .ctrack { height: 14px; border-radius: 999px; background: rgba(var(--ink), .08); overflow:hidden; }
+  .ctrack i { display:block; height:100%; border-radius: 999px; transition: width .8s ease; }
+  .ctrack .without { background: linear-gradient(90deg, #c4474c, #FF5C61); }
+  .ctrack .with { background: linear-gradient(90deg, #e08900, rgb(var(--sun))); }
+  .ctrack .with.credit { background: linear-gradient(90deg, #2fae7b, #45D69A); }
+  .lines { display:flex; flex-direction:column; margin-top: 8px; }
+  .ln { display:flex; justify-content:space-between; gap: 10px; padding: 8px 2px; border:0; background:none; cursor:pointer; font-size: .85rem;
+        border-top: 1px solid rgba(var(--ink), .08); text-align:left; }
+  .ln span { color: var(--secondary-text-color); }
+  .ln b { font-variant-numeric: tabular-nums; font-weight: 500; }
+  .l-back b { color: #5AA9FF; } .l-self b { color: rgb(var(--sun)); } .l-neg b { color: #FF5C61; }
+  :host([size="small"]) .prow { grid-template-columns: 1fr; }
+  :host([size="small"]) .crow { grid-template-columns: 1fr auto; } :host([size="small"]) .ctrack { grid-column: 1 / -1; order: 3; }
+  :host([look="clean"]) .hero .eur { font-weight: 300; }
 `;
 
 const sized = (size) =>
@@ -4495,6 +4936,12 @@ const CARDS = [
    "Calendar of daily production, months compared with last year, and records."],
   ["enphase-earnings-card", EnphaseEarningsCard, "Enphase earnings",
    "What your panels saved and earned in euro, with today's day-ahead price."],
+  ["enphase-earnings-history-card", EnphaseEarningsHistoryCard, "Enphase earnings history",
+   "Euro earned per day, month and year with day-ahead prices: self-use and export stacked, best day and averages."],
+  ["enphase-payback-card", EnphasePaybackCard, "Enphase payback",
+   "How far the investment is earned back: progress ring, what is left and the date it is paid off."],
+  ["enphase-bill-card", EnphaseBillCard, "Enphase electricity bill",
+   "Your electricity bill with and without solar panels, today, this month and this year, at day-ahead prices."],
   ["enphase-system-card", EnphaseSystemCard, "Enphase system summary",
    "Solar, home and grid at a glance, today's energy, self-consumption and status."],
 ];

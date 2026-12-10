@@ -43,11 +43,21 @@ from .earnings import (
     CONF_ENERGY_TAX,
     CONF_EXPORT_FEE,
     CONF_EXPORT_MODE,
+    CONF_EXPORT_PRICE,
+    CONF_EXPORT_PRICE_ENTITY,
+    CONF_FIXED_PRICE,
+    CONF_FIXED_PRICE_LOW,
     CONF_INVESTMENT,
     CONF_MARKUP,
+    CONF_PRICE_ENTITY,
+    CONF_PRICE_SOURCE,
     CONF_VAT,
     CONF_ZONE,
+    DEFAULT_FIXED_PRICE,
+    PRICE_SOURCES,
+    SOURCE_DYNAMIC,
     default_zone,
+    suggest_price_entity,
     zone_defaults,
 )
 from .api import (
@@ -479,32 +489,92 @@ class EnvoyLocalOptionsFlow(OptionsFlow):
     async def async_step_earnings(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Earnings in euro: day-ahead prices and the energy contract."""
+        """Earnings in euro, step 1: the kind of contract."""
         options = dict(self.config_entry.options)
         if user_input is not None:
             options.pop(CONF_INVESTMENT, None)
             options.update({k: v for k, v in user_input.items() if v not in (None, "")})
-            return self.async_create_entry(data=options)
+            self._earnings = options
+            if not options.get(CONF_EARNINGS, True):
+                return self.async_create_entry(data=options)
+            return await getattr(self, f"async_step_earnings_{options[CONF_PRICE_SOURCE]}")()
         zone = options.get(CONF_ZONE) or default_zone(self.hass)
         defaults = zone_defaults(zone)
-
-        def money(step: float, unit: str, maximum: float = 10.0) -> NumberSelector:
-            return NumberSelector(NumberSelectorConfig(min=-1 if unit != "EUR" else 0, max=maximum, step=step, unit_of_measurement=unit, mode=NumberSelectorMode.BOX))
-
         schema = {
             vol.Required(CONF_EARNINGS, default=options.get(CONF_EARNINGS, True)): BooleanSelector(),
-            vol.Required(CONF_ZONE, default=zone): SelectSelector(
-                SelectSelectorConfig(options=BIDDING_ZONES, mode=SelectSelectorMode.DROPDOWN)
-            ),
-            vol.Required(CONF_MARKUP, default=options.get(CONF_MARKUP, 0.0)): money(0.0001, "EUR/kWh"),
-            vol.Required(CONF_ENERGY_TAX, default=options.get(CONF_ENERGY_TAX, defaults["energy_tax"])): money(0.0001, "EUR/kWh"),
-            vol.Required(CONF_VAT, default=options.get(CONF_VAT, defaults["vat"])): NumberSelector(
-                NumberSelectorConfig(min=0, max=30, step=0.5, unit_of_measurement="%", mode=NumberSelectorMode.BOX)
+            vol.Required(CONF_PRICE_SOURCE, default=options.get(CONF_PRICE_SOURCE, SOURCE_DYNAMIC)): SelectSelector(
+                SelectSelectorConfig(options=PRICE_SOURCES, translation_key=CONF_PRICE_SOURCE, mode=SelectSelectorMode.LIST)
             ),
             vol.Required(CONF_EXPORT_MODE, default=options.get(CONF_EXPORT_MODE, defaults["export_mode"])): SelectSelector(
                 SelectSelectorConfig(options=["net_metering", "dynamic"], translation_key=CONF_EXPORT_MODE, mode=SelectSelectorMode.LIST)
             ),
-            vol.Required(CONF_EXPORT_FEE, default=options.get(CONF_EXPORT_FEE, 0.0)): money(0.0001, "EUR/kWh"),
-            vol.Optional(CONF_INVESTMENT, description={"suggested_value": options.get(CONF_INVESTMENT)}): money(1, "EUR", 1_000_000),
+            vol.Required(CONF_EXPORT_FEE, default=options.get(CONF_EXPORT_FEE, 0.0)): _money("any", "EUR/kWh"),
+            vol.Optional(CONF_INVESTMENT, description={"suggested_value": options.get(CONF_INVESTMENT)}): _money(1, "EUR", 1_000_000),
         }
         return self.async_show_form(step_id="earnings", data_schema=vol.Schema(schema))
+
+    def _earnings_done(self, user_input: dict[str, Any], optional: tuple[str, ...] = ()) -> ConfigFlowResult:
+        options = dict(self._earnings)
+        for key in optional:
+            options.pop(key, None)  # an emptied optional field is really gone
+        options.update({k: v for k, v in user_input.items() if v not in (None, "")})
+        return self.async_create_entry(data=options)
+
+    async def async_step_earnings_dynamic(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Day-ahead prices: bidding zone, markup, energy tax and VAT."""
+        if user_input is not None:
+            return self._earnings_done(user_input)
+        options = self._earnings
+        zone = options.get(CONF_ZONE) or default_zone(self.hass)
+        defaults = zone_defaults(zone)
+        schema = {
+            vol.Required(CONF_ZONE, default=zone): SelectSelector(
+                SelectSelectorConfig(options=BIDDING_ZONES, mode=SelectSelectorMode.DROPDOWN)
+            ),
+            vol.Required(CONF_MARKUP, default=options.get(CONF_MARKUP, 0.0)): _money("any", "EUR/kWh"),
+            vol.Required(CONF_ENERGY_TAX, default=options.get(CONF_ENERGY_TAX, defaults["energy_tax"])): _money("any", "EUR/kWh"),
+            vol.Required(CONF_VAT, default=options.get(CONF_VAT, defaults["vat"])): NumberSelector(
+                NumberSelectorConfig(min=0, max=30, step=0.5, unit_of_measurement="%", mode=NumberSelectorMode.BOX)
+            ),
+        }
+        return self.async_show_form(step_id="earnings_dynamic", data_schema=vol.Schema(schema))
+
+    async def async_step_earnings_fixed(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """A fixed or variable contract: the prices from the contract."""
+        if user_input is not None:
+            return self._earnings_done(user_input, (CONF_FIXED_PRICE_LOW,))
+        options = self._earnings
+        schema = {
+            vol.Required(CONF_FIXED_PRICE, default=options.get(CONF_FIXED_PRICE, DEFAULT_FIXED_PRICE)): _money("any", "EUR/kWh"),
+            vol.Optional(CONF_FIXED_PRICE_LOW, description={"suggested_value": options.get(CONF_FIXED_PRICE_LOW)}): _money("any", "EUR/kWh"),
+            vol.Required(CONF_EXPORT_PRICE, default=options.get(CONF_EXPORT_PRICE, 0.0)): _money("any", "EUR/kWh"),
+        }
+        return self.async_show_form(step_id="earnings_fixed", data_schema=vol.Schema(schema))
+
+    async def async_step_earnings_entity(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """A price sensor of the energy supplier: nothing to keep up by hand."""
+        if user_input is not None:
+            return self._earnings_done(user_input, (CONF_EXPORT_PRICE_ENTITY,))
+        options = self._earnings
+        sensor = EntitySelector(EntitySelectorConfig(domain=["sensor", "input_number", "number"]))
+        schema = {
+            vol.Required(
+                CONF_PRICE_ENTITY,
+                description={"suggested_value": options.get(CONF_PRICE_ENTITY) or suggest_price_entity(self.hass)},
+            ): sensor,
+            vol.Optional(CONF_EXPORT_PRICE_ENTITY, description={"suggested_value": options.get(CONF_EXPORT_PRICE_ENTITY)}): sensor,
+            vol.Required(CONF_EXPORT_PRICE, default=options.get(CONF_EXPORT_PRICE, 0.0)): _money("any", "EUR/kWh"),
+        }
+        return self.async_show_form(step_id="earnings_entity", data_schema=vol.Schema(schema))
+
+
+def _money(step: float | str, unit: str, maximum: float = 10.0) -> NumberSelector:
+    return NumberSelector(NumberSelectorConfig(
+        min=-1 if unit != "EUR" else 0, max=maximum, step=step, unit_of_measurement=unit, mode=NumberSelectorMode.BOX
+    ))

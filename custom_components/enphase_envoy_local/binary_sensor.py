@@ -180,7 +180,9 @@ class EnvoyNegativePriceSensor(EnvoyEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool | None:
         """Exporting more than 50 W while the market price is below zero."""
-        market = self.coordinator.earnings.price_now()[0]
+        prices = self.coordinator.earnings.price_now()
+        # Day-ahead: the market price; a fixed tariff or a sensor: the export price.
+        market = prices[0] if prices[0] is not None else prices[2]
         net = self.coordinator.data.net_power if self.coordinator.data else None
         if market is None:
             return None

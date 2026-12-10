@@ -116,20 +116,58 @@
       },
       "earnings": {
         "title": "Earnings in euro",
-        "description": "What your panels save and earn, valued with the day-ahead (EPEX SPOT) price of every quarter hour, fetched by the integration itself (Energy-Charts, free, no account). Price = (market + markup + energy tax) × (1 + VAT). The past is filled in from your statistics.",
+        "description": "What your panels save and earn. Choose how you pay for electricity: day-ahead prices that the integration fetches itself, the fixed or variable tariff from your contract, or a price sensor of your energy supplier (then nothing has to be kept up by hand). The next step asks only what belongs to that choice. The past is valued again from your statistics when the contract changes.",
         "data": {
           "earnings": "Calculate earnings",
-          "price_zone": "Price zone",
-          "price_markup": "Supplier markup (excl. VAT)",
-          "price_energy_tax": "Energy tax (excl. VAT)",
-          "price_vat": "VAT",
-          "export_mode": "Export compensation",
+          "price_source": "My electricity contract",
+          "export_mode": "What export is worth",
           "export_fee": "Export fee (per kWh exported)",
           "investment": "Investment (optional, for the payback time)"
         },
         "data_description": {
-          "export_mode": "Net metering: export is worth the full consumer price (NL until 2027). Dynamic: market price minus the export fee.",
+          "price_source": "Dynamic: the price changes every quarter hour (EPEX SPOT). Fixed or variable: one price (or peak and off-peak) from your contract. Price sensor: follows an entity in Home Assistant, for example of your supplier's integration.",
+          "export_mode": "Net metering: export is worth the full electricity price. Feed-in tariff: the market price (dynamic) or the feed-in tariff of the next step.",
+          "export_fee": "What your supplier charges per kWh you export. 0 if there is no such fee."
+        }
+      },
+      "earnings_dynamic": {
+        "title": "Day-ahead prices",
+        "description": "Price = (market price + markup + energy tax) × (1 + VAT). The market price per quarter hour comes from Energy-Charts (free, no account).",
+        "data": {
+          "price_zone": "Price zone",
+          "price_markup": "Supplier markup (excl. VAT)",
+          "price_energy_tax": "Energy tax (excl. VAT)",
+          "price_vat": "VAT"
+        },
+        "data_description": {
           "price_markup": "The fixed amount per kWh your supplier adds to the market price."
+        }
+      },
+      "earnings_fixed": {
+        "title": "Fixed or variable tariff",
+        "description": "Enter the prices of your contract, all-in (including energy tax and VAT). With a variable contract: change them here when your supplier changes the tariff.",
+        "data": {
+          "fixed_price": "Electricity price (normal tariff)",
+          "fixed_price_low": "Off-peak price (optional)",
+          "export_price_fixed": "Feed-in tariff per kWh"
+        },
+        "data_description": {
+          "fixed_price_low": "Only with a dual tariff: counts at night (23:00–07:00) and in the weekend. Leave empty for a single tariff.",
+          "export_price_fixed": "Only used when export is not net metered."
+        }
+      },
+      "earnings_entity": {
+        "title": "Price sensor of your supplier",
+        "description": "Choose the entity that shows what you pay per kWh now (EUR/kWh, ct/kWh or EUR/MWh). The earnings follow it, also when your supplier changes the tariff. A helper (number) you fill in yourself works too.",
+        "data": {
+          "price_entity": "Entity with the electricity price",
+          "export_price_entity": "Entity with the export price (optional)",
+          "export_price_fixed": "Feed-in tariff per kWh"
+        },
+        "data_description": {
+          "price_entity": "The all-in price: no markup, tax or VAT is added.",
+          "export_price_entity": "Only used when export is not net metered. Without this entity the feed-in tariff below counts.",
+          "export_price_fixed": "Only used when export is not net metered and there is no export entity."
         }
       }
     }
@@ -455,6 +493,84 @@
       },
       "payback_years": {
         "name": "Payback time remaining"
+      },
+      "earnings_yesterday": {
+        "name": "Earnings yesterday"
+      },
+      "savings_month": {
+        "name": "Self-use savings this month"
+      },
+      "export_revenue_month": {
+        "name": "Export revenue this month"
+      },
+      "earnings_last_month": {
+        "name": "Earnings last month"
+      },
+      "savings_year": {
+        "name": "Self-use savings this year"
+      },
+      "export_revenue_year": {
+        "name": "Export revenue this year"
+      },
+      "earnings_last_year": {
+        "name": "Earnings last year"
+      },
+      "savings_total": {
+        "name": "Self-use savings total"
+      },
+      "export_revenue_total": {
+        "name": "Export revenue total"
+      },
+      "earnings_best_day": {
+        "name": "Best earnings day"
+      },
+      "earnings_average_day": {
+        "name": "Average earnings per day this year"
+      },
+      "forecast_earnings_today": {
+        "name": "Expected earnings today"
+      },
+      "forecast_earnings_tomorrow": {
+        "name": "Expected earnings tomorrow"
+      },
+      "grid_cost_today": {
+        "name": "Grid electricity cost today"
+      },
+      "grid_cost_month": {
+        "name": "Grid electricity cost this month"
+      },
+      "grid_cost_year": {
+        "name": "Grid electricity cost this year"
+      },
+      "net_energy_cost_today": {
+        "name": "Net electricity cost today"
+      },
+      "net_energy_cost_month": {
+        "name": "Net electricity cost this month"
+      },
+      "net_energy_cost_year": {
+        "name": "Net electricity cost this year"
+      },
+      "negative_price_cost_today": {
+        "name": "Cost of export at negative prices today"
+      },
+      "negative_price_cost_year": {
+        "name": "Cost of export at negative prices this year"
+      },
+      "electricity_price_average_today": {
+        "name": "Average electricity price today"
+      },
+      "earnings_per_kwh_today": {
+        "name": "Average value per kWh today"
+      },
+      "payback_date": {
+        "name": "Earned back on"
+      },
+      "investment_recovered": {
+        "name": "Investment earned back"
+      },
+      "investment_remaining": {
+        "name": "Still to earn back"
       }
     },
     "binary_sensor": {
@@ -578,8 +694,15 @@
     },
     "export_mode": {
       "options": {
-        "net_metering": "Net metering (salderen)",
-        "dynamic": "Dynamic (market price − export fee)"
+        "net_metering": "Net metering",
+        "dynamic": "Feed-in tariff (no net metering)"
+      }
+    },
+    "price_source": {
+      "options": {
+        "dynamic": "Dynamic (day-ahead prices per quarter hour)",
+        "fixed": "Fixed or variable (I enter my tariff)",
+        "entity": "Price sensor of my energy supplier"
       }
     }
   }

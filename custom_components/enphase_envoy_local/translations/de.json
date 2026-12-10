@@ -116,20 +116,58 @@
       },
       "earnings": {
         "title": "Ertrag in Euro",
-        "description": "Was deine Module einsparen und einbringen, bewertet mit dem Day-Ahead-Preis (EPEX SPOT) jeder Viertelstunde, den die Integration selbst abruft (Energy-Charts, kostenlos, ohne Konto). Preis = (Börse + Aufschlag + Energiesteuer) × (1 + MwSt.). Die Vergangenheit wird aus deinen Statistiken ergänzt.",
+        "description": "Was deine Module sparen und einbringen. Wähle, wie du Strom bezahlst: Day-Ahead-Preise, die die Integration selbst abruft, den festen oder variablen Tarif aus deinem Vertrag oder einen Preissensor deines Energieversorgers (dann musst du nichts von Hand pflegen). Der nächste Schritt fragt nur, was zu dieser Wahl gehört. Ändert sich der Vertrag, wird die Vergangenheit aus deinen Statistiken neu bewertet.",
         "data": {
           "earnings": "Ertrag berechnen",
-          "price_zone": "Preiszone",
-          "price_markup": "Aufschlag des Anbieters (ohne MwSt.)",
-          "price_energy_tax": "Energiesteuer (ohne MwSt.)",
-          "price_vat": "MwSt.",
-          "export_mode": "Einspeisevergütung",
-          "export_fee": "Einspeisegebühr (je eingespeiste kWh)",
+          "price_source": "Mein Stromvertrag",
+          "export_mode": "Was die Einspeisung wert ist",
+          "export_fee": "Einspeisekosten (je eingespeister kWh)",
           "investment": "Investition (optional, für die Amortisationszeit)"
         },
         "data_description": {
-          "export_mode": "Saldierung: Einspeisung ist den vollen Strompreis wert. Dynamisch: Börsenpreis minus Einspeisegebühr.",
-          "price_markup": "Der feste Betrag je kWh, den dein Anbieter auf den Börsenpreis aufschlägt."
+          "price_source": "Dynamisch: der Preis ändert sich jede Viertelstunde (EPEX SPOT). Fest oder variabel: ein Preis (oder Hoch- und Niedertarif) aus deinem Vertrag. Preissensor: folgt einer Entität in Home Assistant, zum Beispiel aus der Integration deines Versorgers.",
+          "export_mode": "Net-Metering: Einspeisung ist den vollen Strompreis wert. Einspeisevergütung: der Börsenpreis (dynamisch) oder die Vergütung aus dem nächsten Schritt.",
+          "export_fee": "Was dein Versorger je eingespeister kWh berechnet. 0, wenn es diese Kosten nicht gibt."
+        }
+      },
+      "earnings_dynamic": {
+        "title": "Day-Ahead-Preise",
+        "description": "Preis = (Börsenpreis + Aufschlag + Stromsteuer) × (1 + MwSt.). Der Börsenpreis je Viertelstunde kommt von Energy-Charts (kostenlos, kein Konto).",
+        "data": {
+          "price_zone": "Preiszone",
+          "price_markup": "Aufschlag des Versorgers (ohne MwSt.)",
+          "price_energy_tax": "Stromsteuer und Abgaben (ohne MwSt.)",
+          "price_vat": "MwSt."
+        },
+        "data_description": {
+          "price_markup": "Der feste Betrag je kWh, den dein Versorger auf den Börsenpreis aufschlägt."
+        }
+      },
+      "earnings_fixed": {
+        "title": "Fester oder variabler Tarif",
+        "description": "Trage die Preise aus deinem Vertrag ein, brutto (inklusive Steuern und MwSt.). Bei einem variablen Vertrag: passe sie hier an, wenn dein Versorger den Tarif ändert.",
+        "data": {
+          "fixed_price": "Strompreis (Hochtarif)",
+          "fixed_price_low": "Niedertarif (optional)",
+          "export_price_fixed": "Einspeisevergütung je kWh"
+        },
+        "data_description": {
+          "fixed_price_low": "Nur bei Doppeltarif: gilt nachts (23:00–07:00) und am Wochenende. Bei Einzeltarif leer lassen.",
+          "export_price_fixed": "Gilt nur ohne Net-Metering."
+        }
+      },
+      "earnings_entity": {
+        "title": "Preissensor deines Versorgers",
+        "description": "Wähle die Entität, die zeigt, was du jetzt je kWh bezahlst (EUR/kWh, ct/kWh oder EUR/MWh). Der Ertrag folgt ihr automatisch, auch wenn dein Versorger den Tarif ändert. Ein Helfer (Zahl), den du selbst ausfüllst, funktioniert auch.",
+        "data": {
+          "price_entity": "Entität mit dem Strompreis",
+          "export_price_entity": "Entität mit dem Einspeisepreis (optional)",
+          "export_price_fixed": "Einspeisevergütung je kWh"
+        },
+        "data_description": {
+          "price_entity": "Der Bruttopreis: es kommen kein Aufschlag, keine Steuer und keine MwSt. mehr dazu.",
+          "export_price_entity": "Gilt nur ohne Net-Metering. Ohne diese Entität gilt die Vergütung unten.",
+          "export_price_fixed": "Gilt nur ohne Net-Metering und ohne Einspeise-Entität."
         }
       }
     }
@@ -455,6 +493,84 @@
       },
       "payback_years": {
         "name": "Verbleibende Amortisationszeit"
+      },
+      "earnings_yesterday": {
+        "name": "Ertrag gestern"
+      },
+      "savings_month": {
+        "name": "Ersparnis Eigenverbrauch diesen Monat"
+      },
+      "export_revenue_month": {
+        "name": "Einspeiseerlös diesen Monat"
+      },
+      "earnings_last_month": {
+        "name": "Ertrag letzten Monat"
+      },
+      "savings_year": {
+        "name": "Ersparnis Eigenverbrauch dieses Jahr"
+      },
+      "export_revenue_year": {
+        "name": "Einspeiseerlös dieses Jahr"
+      },
+      "earnings_last_year": {
+        "name": "Ertrag letztes Jahr"
+      },
+      "savings_total": {
+        "name": "Ersparnis Eigenverbrauch gesamt"
+      },
+      "export_revenue_total": {
+        "name": "Einspeiseerlös gesamt"
+      },
+      "earnings_best_day": {
+        "name": "Bester Tag (Ertrag)"
+      },
+      "earnings_average_day": {
+        "name": "Durchschnittlicher Ertrag pro Tag dieses Jahr"
+      },
+      "forecast_earnings_today": {
+        "name": "Erwarteter Ertrag heute"
+      },
+      "forecast_earnings_tomorrow": {
+        "name": "Erwarteter Ertrag morgen"
+      },
+      "grid_cost_today": {
+        "name": "Kosten Netzbezug heute"
+      },
+      "grid_cost_month": {
+        "name": "Kosten Netzbezug diesen Monat"
+      },
+      "grid_cost_year": {
+        "name": "Kosten Netzbezug dieses Jahr"
+      },
+      "net_energy_cost_today": {
+        "name": "Stromkosten netto heute"
+      },
+      "net_energy_cost_month": {
+        "name": "Stromkosten netto diesen Monat"
+      },
+      "net_energy_cost_year": {
+        "name": "Stromkosten netto dieses Jahr"
+      },
+      "negative_price_cost_today": {
+        "name": "Kosten Einspeisung bei negativem Preis heute"
+      },
+      "negative_price_cost_year": {
+        "name": "Kosten Einspeisung bei negativem Preis dieses Jahr"
+      },
+      "electricity_price_average_today": {
+        "name": "Durchschnittlicher Strompreis heute"
+      },
+      "earnings_per_kwh_today": {
+        "name": "Durchschnittlicher Wert je kWh heute"
+      },
+      "payback_date": {
+        "name": "Amortisiert am"
+      },
+      "investment_recovered": {
+        "name": "Investition amortisiert"
+      },
+      "investment_remaining": {
+        "name": "Noch zu amortisieren"
       }
     },
     "binary_sensor": {
@@ -578,8 +694,15 @@
     },
     "export_mode": {
       "options": {
-        "net_metering": "Saldierung",
-        "dynamic": "Dynamisch (Börsenpreis − Einspeisegebühr)"
+        "net_metering": "Net-Metering",
+        "dynamic": "Einspeisevergütung (kein Net-Metering)"
+      }
+    },
+    "price_source": {
+      "options": {
+        "dynamic": "Dynamisch (Day-Ahead-Preise je Viertelstunde)",
+        "fixed": "Fest oder variabel (ich trage meinen Tarif ein)",
+        "entity": "Preissensor meines Energieversorgers"
       }
     }
   }

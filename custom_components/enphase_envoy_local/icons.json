@@ -305,6 +305,84 @@
       },
       "payback_years": {
         "default": "mdi:calendar-clock"
+      },
+      "earnings_yesterday": {
+        "default": "mdi:cash-clock"
+      },
+      "savings_month": {
+        "default": "mdi:piggy-bank"
+      },
+      "export_revenue_month": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "earnings_last_month": {
+        "default": "mdi:cash-clock"
+      },
+      "savings_year": {
+        "default": "mdi:piggy-bank"
+      },
+      "export_revenue_year": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "earnings_last_year": {
+        "default": "mdi:cash-clock"
+      },
+      "savings_total": {
+        "default": "mdi:piggy-bank"
+      },
+      "export_revenue_total": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "earnings_best_day": {
+        "default": "mdi:trophy"
+      },
+      "earnings_average_day": {
+        "default": "mdi:chart-timeline-variant"
+      },
+      "forecast_earnings_today": {
+        "default": "mdi:cash-fast"
+      },
+      "forecast_earnings_tomorrow": {
+        "default": "mdi:cash-fast"
+      },
+      "grid_cost_today": {
+        "default": "mdi:cash-minus"
+      },
+      "grid_cost_month": {
+        "default": "mdi:cash-minus"
+      },
+      "grid_cost_year": {
+        "default": "mdi:cash-minus"
+      },
+      "net_energy_cost_today": {
+        "default": "mdi:scale-balance"
+      },
+      "net_energy_cost_month": {
+        "default": "mdi:scale-balance"
+      },
+      "net_energy_cost_year": {
+        "default": "mdi:scale-balance"
+      },
+      "negative_price_cost_today": {
+        "default": "mdi:cash-remove"
+      },
+      "negative_price_cost_year": {
+        "default": "mdi:cash-remove"
+      },
+      "electricity_price_average_today": {
+        "default": "mdi:currency-eur"
+      },
+      "earnings_per_kwh_today": {
+        "default": "mdi:cash-multiple"
+      },
+      "payback_date": {
+        "default": "mdi:calendar-check"
+      },
+      "investment_recovered": {
+        "default": "mdi:percent-circle"
+      },
+      "investment_remaining": {
+        "default": "mdi:cash-lock"
       }
     },
     "binary_sensor": {

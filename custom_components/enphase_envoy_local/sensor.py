@@ -40,7 +40,7 @@ except ImportError:  # pragma: no cover
     )
 
 from .api import EnvoyData, InverterData, PhaseData
-from .const import DOMAIN
+from .const import CONF_EXT_GRID_EXPORT, CONF_EXT_GRID_IMPORT, DOMAIN
 from .coordinator import EnvoyConfigEntry, EnvoyCoordinator
 from .entity import EnvoyEntity, child_device_info
 
@@ -923,7 +923,7 @@ async def async_setup_entry(
         entities.extend(
             EnvoyEarningsSensor(coordinator, desc)
             for desc in EARNINGS_SENSORS
-            if desc.key != "payback_years" or coordinator.earnings.investment
+            if earnings_sensor_wanted(coordinator, desc)
         )
     async_add_entities(entities)
 
@@ -1181,9 +1181,7 @@ class EnvoyLayoutSensor(EnvoyEntity, SensorEntity):
                     "inverters_dc_power", "conversion_losses", "fleet_efficiency",
                     "inverter_temperature_avg", "inverter_temperature_max", "oldest_inverter_report",
                     "grid_import_lifetime", "grid_export_lifetime", "consumption_lifetime",
-                    "earnings_today", "savings_today", "export_revenue_today", "earnings_month",
-                    "earnings_year", "earnings_total", "electricity_price", "export_price",
-                    "earnings_per_kwh", "payback_years",
+                    *(desc.key for desc in EARNINGS_SENSORS),
                 )
             }
         )
@@ -1266,27 +1264,71 @@ class EarningsSensorDescription(SensorEntityDescription):
     """Sensor of the earnings in euro."""
 
     value_fn: Callable[[Any], Any]
+    # What must be there: investment | import | export | forecast.
+    needs: str | None = None
 
 
-def _money(key: str, period: str, part: str) -> EarningsSensorDescription:
+def _money(
+    key: str, period: str, part: str, needs: str | None = None, running: bool = True
+) -> EarningsSensorDescription:
     return EarningsSensorDescription(
         key=key,
         translation_key=key,
         native_unit_of_measurement="EUR",
         device_class=SensorDeviceClass.MONETARY,
-        state_class=SensorStateClass.TOTAL,
+        # A closed period (yesterday, last month) is a plain amount, not a counter.
+        state_class=SensorStateClass.TOTAL if running else None,
         suggested_display_precision=2,
+        needs=needs,
         value_fn=lambda e, p=period, k=part: (e.period(p) or {}).get(k),
     )
+
+
+def _amount(key: str, value_fn: Callable[[Any], Any], needs: str | None = None) -> EarningsSensorDescription:
+    return EarningsSensorDescription(
+        key=key,
+        translation_key=key,
+        native_unit_of_measurement="EUR",
+        device_class=SensorDeviceClass.MONETARY,
+        suggested_display_precision=2,
+        needs=needs,
+        value_fn=value_fn,
+    )
+
+
+def _per_kwh(e: Any, period: str) -> float | None:
+    values = e.period(period)
+    return round(values["total"] / (values["wh"] / 1000), 3) if values and values["wh"] > 1000 else None
 
 
 EARNINGS_SENSORS: tuple[EarningsSensorDescription, ...] = (
     _money("earnings_today", "day", "total"),
     _money("savings_today", "day", "savings"),
     _money("export_revenue_today", "day", "export"),
+    _money("earnings_yesterday", "yesterday", "total", running=False),
     _money("earnings_month", "month", "total"),
+    _money("savings_month", "month", "savings"),
+    _money("export_revenue_month", "month", "export"),
+    _money("earnings_last_month", "last_month", "total", running=False),
     _money("earnings_year", "year", "total"),
+    _money("savings_year", "year", "savings"),
+    _money("export_revenue_year", "year", "export"),
+    _money("earnings_last_year", "last_year", "total", running=False),
     _money("earnings_total", "total", "total"),
+    _money("savings_total", "total", "savings"),
+    _money("export_revenue_total", "total", "export"),
+    _amount("earnings_best_day", lambda e: (e.best_day() or (None,))[0]),
+    _amount("earnings_average_day", lambda e: e.average_day()),
+    _amount("forecast_earnings_today", lambda e: (e.forecast_value(0) or {}).get("value"), "forecast"),
+    _amount("forecast_earnings_tomorrow", lambda e: (e.forecast_value(1) or {}).get("value"), "forecast"),
+    _money("grid_cost_today", "day", "import_cost", "import"),
+    _money("grid_cost_month", "month", "import_cost", "import"),
+    _money("grid_cost_year", "year", "import_cost", "import"),
+    _money("net_energy_cost_today", "day", "net_cost", "import"),
+    _money("net_energy_cost_month", "month", "net_cost", "import"),
+    _money("net_energy_cost_year", "year", "net_cost", "import"),
+    _money("negative_price_cost_today", "day", "negative", "export"),
+    _money("negative_price_cost_year", "year", "negative", "export"),
     EarningsSensorDescription(
         key="electricity_price",
         translation_key="electricity_price",
@@ -1302,30 +1344,73 @@ EARNINGS_SENSORS: tuple[EarningsSensorDescription, ...] = (
         value_fn=lambda e: e.price_now()[2],
     ),
     EarningsSensorDescription(
+        key="electricity_price_average_today",
+        translation_key="electricity_price_average_today",
+        native_unit_of_measurement="EUR/kWh",
+        suggested_display_precision=3,
+        value_fn=lambda e: e.price_average_today(),
+    ),
+    EarningsSensorDescription(
         key="earnings_per_kwh",
         translation_key="earnings_per_kwh",
         native_unit_of_measurement="EUR/kWh",
         suggested_display_precision=3,
-        value_fn=lambda e: (
-            round(e.period("year")["total"] / (e.period("year")["wh"] / 1000), 3)
-            if e.period("year") and e.period("year")["wh"] > 1000 else None
-        ),
+        value_fn=lambda e: _per_kwh(e, "year"),
+    ),
+    EarningsSensorDescription(
+        key="earnings_per_kwh_today",
+        translation_key="earnings_per_kwh_today",
+        native_unit_of_measurement="EUR/kWh",
+        suggested_display_precision=3,
+        value_fn=lambda e: _per_kwh(e, "day"),
     ),
     EarningsSensorDescription(
         key="payback_years",
         translation_key="payback_years",
         native_unit_of_measurement=UnitOfTime.YEARS,
         suggested_display_precision=1,
+        needs="investment",
         value_fn=lambda e: e.payback_years(),
     ),
+    EarningsSensorDescription(
+        key="payback_date",
+        translation_key="payback_date",
+        device_class=SensorDeviceClass.DATE,
+        needs="investment",
+        value_fn=lambda e: e.payback_date(),
+    ),
+    EarningsSensorDescription(
+        key="investment_recovered",
+        translation_key="investment_recovered",
+        native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=1,
+        needs="investment",
+        value_fn=lambda e: e.recovered_pct(),
+    ),
+    _amount("investment_remaining", lambda e: e.remaining(), "investment"),
 )
+
+
+def earnings_sensor_wanted(coordinator: Any, desc: EarningsSensorDescription) -> bool:
+    """Whether what this sensor needs is there."""
+    data = coordinator.data
+    options = coordinator.config_entry.options
+    if desc.needs == "investment":
+        return bool(coordinator.earnings.investment)
+    if desc.needs == "import":
+        return data.grid_import_lifetime is not None or bool(options.get(CONF_EXT_GRID_IMPORT))
+    if desc.needs == "export":
+        return data.grid_export_lifetime is not None or bool(options.get(CONF_EXT_GRID_EXPORT))
+    if desc.needs == "forecast":
+        return coordinator.forecast is not None
+    return True
 
 
 class EnvoyEarningsSensor(EnvoyEntity, SensorEntity):
     """Earnings and electricity prices."""
 
     entity_description: EarningsSensorDescription
-    _unrecorded_attributes = frozenset({"prices", "since"})
+    _unrecorded_attributes = frozenset({"prices", "since", "months", "days", "hourly"})
 
     @property
     def native_value(self) -> Any:
@@ -1334,12 +1419,24 @@ class EnvoyEarningsSensor(EnvoyEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
-        """Prices of today and tomorrow on the price sensor, start on the total."""
+        """What the cards draw: prices, months, days and the forecast per hour."""
         e = self.coordinator.earnings
-        if self.entity_description.key == "electricity_price":
+        key = self.entity_description.key
+        if key == "electricity_price":
             return {"prices": e.hourly_prices(), "zone": e.tariff.zone, "error": e.error}
-        if self.entity_description.key == "earnings_total":
-            return {"since": e.data.get("total", {}).get("since")}
+        if key == "earnings_total":
+            return {
+                "since": e.data.get("total", {}).get("since"),
+                "months": e.months(),
+                "investment": e.investment,
+            }
+        if key == "earnings_month":
+            return {"days": e.recent_days()}
+        if key == "earnings_best_day":
+            return {"date": (e.best_day() or (None, None))[1]}
+        if key in ("forecast_earnings_today", "forecast_earnings_tomorrow"):
+            value = e.forecast_value(0 if key.endswith("today") else 1) or {}
+            return {"hourly": value.get("hourly"), "energy": value.get("kwh"), "self_use_share": value.get("self_share")}
         return None
 
 

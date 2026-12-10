@@ -116,20 +116,58 @@
       },
       "earnings": {
         "title": "Opbrengst in euro's",
-        "description": "Wat je panelen besparen en opleveren, gerekend met de day-ahead prijs (EPEX SPOT) van elk kwartier, die de integratie zelf ophaalt (Energy-Charts, gratis, geen account). Prijs = (beurs + opslag + energiebelasting) × (1 + btw). Het verleden wordt aangevuld uit je statistieken.",
+        "description": "Wat je panelen besparen en opleveren. Kies hoe je voor stroom betaalt: dynamische prijzen die de integratie zelf ophaalt, het vaste of variabele tarief uit je contract, of een prijssensor van je energieleverancier (dan hoef je niets met de hand bij te houden). De volgende stap vraagt alleen wat bij die keuze hoort. Verandert het contract, dan wordt het verleden opnieuw gewaardeerd uit je statistieken.",
         "data": {
           "earnings": "Opbrengst berekenen",
-          "price_zone": "Prijszone",
-          "price_markup": "Opslag leverancier (excl. btw)",
-          "price_energy_tax": "Energiebelasting (excl. btw)",
-          "price_vat": "Btw",
-          "export_mode": "Vergoeding teruglevering",
+          "price_source": "Mijn stroomcontract",
+          "export_mode": "Wat teruglevering waard is",
           "export_fee": "Terugleverkosten (per kWh teruggeleverd)",
           "investment": "Investering (optioneel, voor de terugverdientijd)"
         },
         "data_description": {
-          "export_mode": "Salderen: teruglevering is de volle stroomprijs waard (tot 2027). Dynamisch: beursprijs min terugleverkosten.",
+          "price_source": "Dynamisch: de prijs verandert elk kwartier (EPEX SPOT). Vast of variabel: één prijs (of normaal en dal) uit je contract. Prijssensor: volgt een entiteit in Home Assistant, bijvoorbeeld van de integratie van je leverancier.",
+          "export_mode": "Salderen: teruglevering is de volle stroomprijs waard (tot 2027). Terugleververgoeding: de beursprijs (dynamisch) of de vergoeding uit de volgende stap.",
+          "export_fee": "Wat je leverancier rekent per kWh die je teruglevert. 0 als je die kosten niet hebt."
+        }
+      },
+      "earnings_dynamic": {
+        "title": "Dynamische prijzen",
+        "description": "Prijs = (beursprijs + opslag + energiebelasting) × (1 + btw). De beursprijs per kwartier komt van Energy-Charts (gratis, geen account).",
+        "data": {
+          "price_zone": "Prijszone",
+          "price_markup": "Opslag leverancier (excl. btw)",
+          "price_energy_tax": "Energiebelasting (excl. btw)",
+          "price_vat": "Btw"
+        },
+        "data_description": {
           "price_markup": "Het vaste bedrag per kWh dat je leverancier bovenop de beursprijs rekent."
+        }
+      },
+      "earnings_fixed": {
+        "title": "Vast of variabel tarief",
+        "description": "Vul de prijzen uit je contract in, all-in (inclusief energiebelasting en btw). Bij een variabel contract: pas ze hier aan als je leverancier het tarief wijzigt.",
+        "data": {
+          "fixed_price": "Stroomprijs (normaaltarief)",
+          "fixed_price_low": "Daltarief (optioneel)",
+          "export_price_fixed": "Terugleververgoeding per kWh"
+        },
+        "data_description": {
+          "fixed_price_low": "Alleen bij een dubbel tarief: geldt 's nachts (23:00–07:00) en in het weekend. Leeg laten bij enkel tarief.",
+          "export_price_fixed": "Telt alleen als je niet saldeert."
+        }
+      },
+      "earnings_entity": {
+        "title": "Prijssensor van je leverancier",
+        "description": "Kies de entiteit die laat zien wat je nu per kWh betaalt (EUR/kWh, ct/kWh of EUR/MWh). De opbrengst volgt die vanzelf, ook als je leverancier het tarief wijzigt. Een helper (getal) die je zelf invult werkt ook.",
+        "data": {
+          "price_entity": "Entiteit met de stroomprijs",
+          "export_price_entity": "Entiteit met de terugleverprijs (optioneel)",
+          "export_price_fixed": "Terugleververgoeding per kWh"
+        },
+        "data_description": {
+          "price_entity": "De all-in prijs: er komt geen opslag, belasting of btw meer bij.",
+          "export_price_entity": "Telt alleen als je niet saldeert. Zonder deze entiteit geldt de vergoeding hieronder.",
+          "export_price_fixed": "Telt alleen als je niet saldeert en er geen terugleverentiteit is."
         }
       }
     }
@@ -455,6 +493,84 @@
       },
       "payback_years": {
         "name": "Resterende terugverdientijd"
+      },
+      "earnings_yesterday": {
+        "name": "Opbrengst gisteren"
+      },
+      "savings_month": {
+        "name": "Besparing eigen verbruik deze maand"
+      },
+      "export_revenue_month": {
+        "name": "Opbrengst teruglevering deze maand"
+      },
+      "earnings_last_month": {
+        "name": "Opbrengst vorige maand"
+      },
+      "savings_year": {
+        "name": "Besparing eigen verbruik dit jaar"
+      },
+      "export_revenue_year": {
+        "name": "Opbrengst teruglevering dit jaar"
+      },
+      "earnings_last_year": {
+        "name": "Opbrengst vorig jaar"
+      },
+      "savings_total": {
+        "name": "Besparing eigen verbruik totaal"
+      },
+      "export_revenue_total": {
+        "name": "Opbrengst teruglevering totaal"
+      },
+      "earnings_best_day": {
+        "name": "Beste dag (opbrengst)"
+      },
+      "earnings_average_day": {
+        "name": "Gemiddelde opbrengst per dag dit jaar"
+      },
+      "forecast_earnings_today": {
+        "name": "Verwachte opbrengst vandaag"
+      },
+      "forecast_earnings_tomorrow": {
+        "name": "Verwachte opbrengst morgen"
+      },
+      "grid_cost_today": {
+        "name": "Kosten stroom van het net vandaag"
+      },
+      "grid_cost_month": {
+        "name": "Kosten stroom van het net deze maand"
+      },
+      "grid_cost_year": {
+        "name": "Kosten stroom van het net dit jaar"
+      },
+      "net_energy_cost_today": {
+        "name": "Stroomkosten per saldo vandaag"
+      },
+      "net_energy_cost_month": {
+        "name": "Stroomkosten per saldo deze maand"
+      },
+      "net_energy_cost_year": {
+        "name": "Stroomkosten per saldo dit jaar"
+      },
+      "negative_price_cost_today": {
+        "name": "Kosten teruglevering bij negatieve prijs vandaag"
+      },
+      "negative_price_cost_year": {
+        "name": "Kosten teruglevering bij negatieve prijs dit jaar"
+      },
+      "electricity_price_average_today": {
+        "name": "Gemiddelde stroomprijs vandaag"
+      },
+      "earnings_per_kwh_today": {
+        "name": "Gemiddelde waarde per kWh vandaag"
+      },
+      "payback_date": {
+        "name": "Terugverdiend op"
+      },
+      "investment_recovered": {
+        "name": "Investering terugverdiend"
+      },
+      "investment_remaining": {
+        "name": "Nog terug te verdienen"
       }
     },
     "binary_sensor": {
@@ -579,7 +695,14 @@
     "export_mode": {
       "options": {
         "net_metering": "Salderen",
-        "dynamic": "Dynamisch (beursprijs − terugleverkosten)"
+        "dynamic": "Terugleververgoeding (niet salderen)"
+      }
+    },
+    "price_source": {
+      "options": {
+        "dynamic": "Dynamisch (day-ahead prijzen per kwartier)",
+        "fixed": "Vast of variabel (ik vul mijn tarief in)",
+        "entity": "Prijssensor van mijn energieleverancier"
       }
     }
   }
