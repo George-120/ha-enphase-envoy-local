@@ -124,18 +124,13 @@
       },
       "earnings": {
         "title": "Opbrengst in euro's",
-        "description": "Wat je panelen besparen en opleveren. Kies hoe je voor stroom betaalt: dynamische prijzen die de integratie zelf ophaalt, het vaste of variabele tarief uit je contract, of een prijssensor van je energieleverancier (dan hoef je niets met de hand bij te houden). De volgende stap vraagt alleen wat bij die keuze hoort. Verandert het contract, dan wordt het verleden opnieuw gewaardeerd uit je statistieken.",
+        "description": "Wat je panelen besparen en opleveren. Kies hoe je voor stroom betaalt: dynamische prijzen die de integratie zelf ophaalt, het vaste of variabele tarief uit je contract, of een prijssensor van je energieleverancier (dan hoef je niets met de hand bij te houden). De volgende stap vraagt alleen wat bij die keuze hoort. Verandert het contract, dan wordt het verleden opnieuw gewaardeerd uit je statistieken. Kies je 'Prijssensor', klik dan op Verzenden: in de volgende stap zoek je de entiteit uit een lijst.",
         "data": {
           "earnings": "Opbrengst berekenen",
-          "price_source": "Mijn stroomcontract",
-          "export_mode": "Wat teruglevering waard is",
-          "export_fee": "Terugleverkosten (per kWh teruggeleverd)",
-          "investment": "Investering (optioneel, voor de terugverdientijd)"
+          "price_source": "Mijn stroomcontract"
         },
         "data_description": {
-          "price_source": "Dynamisch: de prijs verandert elk kwartier (EPEX SPOT). Vast of variabel: één prijs (of normaal en dal) uit je contract. Prijssensor: volgt een entiteit in Home Assistant, bijvoorbeeld van de integratie van je leverancier.",
-          "export_mode": "Salderen: teruglevering is de volle stroomprijs waard (tot 2027). Terugleververgoeding: de beursprijs (dynamisch) of de vergoeding uit de volgende stap.",
-          "export_fee": "Wat je leverancier rekent per kWh die je teruglevert. 0 als je die kosten niet hebt."
+          "price_source": "Dynamisch: de prijs verandert elk kwartier (EPEX SPOT). Vast of variabel: één prijs (of normaal en dal) uit je contract. Prijssensor: volgt een entiteit in Home Assistant, bijvoorbeeld van de integratie van je leverancier."
         }
       },
       "earnings_dynamic": {
@@ -176,6 +171,19 @@
           "price_entity": "De all-in prijs: er komt geen opslag, belasting of btw meer bij.",
           "export_price_entity": "Telt alleen als je niet saldeert. Zonder deze entiteit geldt de vergoeding hieronder.",
           "export_price_fixed": "Telt alleen als je niet saldeert en er geen terugleverentiteit is."
+        }
+      },
+      "earnings_common": {
+        "title": "Opbrengst in euro's: teruglevering en investering",
+        "description": "Laatste stap: wat teruggeleverde stroom je oplevert en eventueel wat de installatie kostte, voor de terugverdientijd.",
+        "data": {
+          "export_mode": "Wat teruglevering waard is",
+          "export_fee": "Terugleverkosten (per kWh teruggeleverd)",
+          "investment": "Investering (optioneel, voor de terugverdientijd)"
+        },
+        "data_description": {
+          "export_mode": "Salderen: teruglevering is de volle stroomprijs waard. Terugleververgoeding: de marktprijs (dynamisch) of de vergoeding die je invulde.",
+          "export_fee": "Wat je leverancier rekent per kWh die je teruglevert. 0 als er geen kosten zijn."
         }
       }
     }

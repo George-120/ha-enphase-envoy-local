@@ -150,12 +150,16 @@ async def test_options_flow_asks_what_belongs_to_the_contract(hass, mock_client,
     assert result["step_id"] == "earnings"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {earn.CONF_EARNINGS: True, earn.CONF_PRICE_SOURCE: "fixed", earn.CONF_EXPORT_MODE: "net_metering",
-         earn.CONF_EXPORT_FEE: 0.0, earn.CONF_INVESTMENT: 9000},
+        {earn.CONF_EARNINGS: True, earn.CONF_PRICE_SOURCE: "fixed"},
     )
     assert result["step_id"] == "earnings_fixed"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {earn.CONF_FIXED_PRICE: 0.31, earn.CONF_EXPORT_PRICE: 0.0}
+    )
+    assert result["step_id"] == "earnings_common"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {earn.CONF_EXPORT_MODE: "net_metering", earn.CONF_EXPORT_FEE: 0.0, earn.CONF_INVESTMENT: 9000},
     )
     assert result["type"] == "create_entry"
     assert entry.options[earn.CONF_PRICE_SOURCE] == "fixed"

@@ -512,40 +512,53 @@ class EnvoyLocalOptionsFlow(OptionsFlow):
         """Earnings in euro, step 1: the kind of contract."""
         options = dict(self.config_entry.options)
         if user_input is not None:
-            options.pop(CONF_INVESTMENT, None)
             options.update({k: v for k, v in user_input.items() if v not in (None, "")})
             self._earnings = options
             if not options.get(CONF_EARNINGS, True):
                 return self.async_create_entry(data=options)
             return await getattr(self, f"async_step_earnings_{options[CONF_PRICE_SOURCE]}")()
-        zone = options.get(CONF_ZONE) or default_zone(self.hass)
-        defaults = zone_defaults(zone)
         schema = {
             vol.Required(CONF_EARNINGS, default=options.get(CONF_EARNINGS, True)): BooleanSelector(),
             vol.Required(CONF_PRICE_SOURCE, default=options.get(CONF_PRICE_SOURCE, SOURCE_DYNAMIC)): SelectSelector(
                 SelectSelectorConfig(options=PRICE_SOURCES, translation_key=CONF_PRICE_SOURCE, mode=SelectSelectorMode.LIST)
             ),
+        }
+        return self.async_show_form(step_id="earnings", data_schema=vol.Schema(schema))
+
+    async def _earnings_done(self, user_input: dict[str, Any], optional: tuple[str, ...] = ()) -> ConfigFlowResult:
+        options = dict(self._earnings)
+        for key in optional:
+            options.pop(key, None)  # an emptied optional field is really gone
+        options.update({k: v for k, v in user_input.items() if v not in (None, "")})
+        self._earnings = options
+        return await self.async_step_earnings_common()
+
+    async def async_step_earnings_common(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Last step: what export is worth, and the investment."""
+        options = dict(self._earnings)
+        if user_input is not None:
+            options.pop(CONF_INVESTMENT, None)
+            options.update({k: v for k, v in user_input.items() if v not in (None, "")})
+            return self.async_create_entry(data=options)
+        zone = options.get(CONF_ZONE) or default_zone(self.hass)
+        defaults = zone_defaults(zone)
+        schema = {
             vol.Required(CONF_EXPORT_MODE, default=options.get(CONF_EXPORT_MODE, defaults["export_mode"])): SelectSelector(
                 SelectSelectorConfig(options=["net_metering", "dynamic"], translation_key=CONF_EXPORT_MODE, mode=SelectSelectorMode.LIST)
             ),
             vol.Required(CONF_EXPORT_FEE, default=options.get(CONF_EXPORT_FEE, 0.0)): _money("any", "EUR/kWh"),
             vol.Optional(CONF_INVESTMENT, description={"suggested_value": options.get(CONF_INVESTMENT)}): _money(1, "EUR", 1_000_000),
         }
-        return self.async_show_form(step_id="earnings", data_schema=vol.Schema(schema))
-
-    def _earnings_done(self, user_input: dict[str, Any], optional: tuple[str, ...] = ()) -> ConfigFlowResult:
-        options = dict(self._earnings)
-        for key in optional:
-            options.pop(key, None)  # an emptied optional field is really gone
-        options.update({k: v for k, v in user_input.items() if v not in (None, "")})
-        return self.async_create_entry(data=options)
+        return self.async_show_form(step_id="earnings_common", data_schema=vol.Schema(schema))
 
     async def async_step_earnings_dynamic(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Day-ahead prices: bidding zone, markup, energy tax and VAT."""
         if user_input is not None:
-            return self._earnings_done(user_input)
+            return await self._earnings_done(user_input)
         options = self._earnings
         zone = options.get(CONF_ZONE) or default_zone(self.hass)
         defaults = zone_defaults(zone)
@@ -566,7 +579,7 @@ class EnvoyLocalOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         """A fixed or variable contract: the prices from the contract."""
         if user_input is not None:
-            return self._earnings_done(user_input, (CONF_FIXED_PRICE_LOW,))
+            return await self._earnings_done(user_input, (CONF_FIXED_PRICE_LOW,))
         options = self._earnings
         schema = {
             vol.Required(CONF_FIXED_PRICE, default=options.get(CONF_FIXED_PRICE, DEFAULT_FIXED_PRICE)): _money("any", "EUR/kWh"),
@@ -580,7 +593,7 @@ class EnvoyLocalOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         """A price sensor of the energy supplier: nothing to keep up by hand."""
         if user_input is not None:
-            return self._earnings_done(user_input, (CONF_EXPORT_PRICE_ENTITY,))
+            return await self._earnings_done(user_input, (CONF_EXPORT_PRICE_ENTITY,))
         options = self._earnings
         sensor = EntitySelector(EntitySelectorConfig(domain=["sensor", "input_number", "number"]))
         schema = {

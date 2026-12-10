@@ -124,18 +124,13 @@
       },
       "earnings": {
         "title": "Earnings in euro",
-        "description": "What your panels save and earn. Choose how you pay for electricity: day-ahead prices that the integration fetches itself, the fixed or variable tariff from your contract, or a price sensor of your energy supplier (then nothing has to be kept up by hand). The next step asks only what belongs to that choice. The past is valued again from your statistics when the contract changes.",
+        "description": "What your panels save and earn. Choose how you pay for electricity: day-ahead prices that the integration fetches itself, the fixed or variable tariff from your contract, or a price sensor of your energy supplier (then nothing has to be kept up by hand). The next step asks only what belongs to that choice. The past is valued again from your statistics when the contract changes. If you pick 'Price sensor', click Submit: the next step lets you search and select the entity.",
         "data": {
           "earnings": "Calculate earnings",
-          "price_source": "My electricity contract",
-          "export_mode": "What export is worth",
-          "export_fee": "Export fee (per kWh exported)",
-          "investment": "Investment (optional, for the payback time)"
+          "price_source": "My electricity contract"
         },
         "data_description": {
-          "price_source": "Dynamic: the price changes every quarter hour (EPEX SPOT). Fixed or variable: one price (or peak and off-peak) from your contract. Price sensor: follows an entity in Home Assistant, for example of your supplier's integration.",
-          "export_mode": "Net metering: export is worth the full electricity price. Feed-in tariff: the market price (dynamic) or the feed-in tariff of the next step.",
-          "export_fee": "What your supplier charges per kWh you export. 0 if there is no such fee."
+          "price_source": "Dynamic: the price changes every quarter hour (EPEX SPOT). Fixed or variable: one price (or peak and off-peak) from your contract. Price sensor: follows an entity in Home Assistant, for example of your supplier's integration."
         }
       },
       "earnings_dynamic": {
@@ -176,6 +171,19 @@
           "price_entity": "The all-in price: no markup, tax or VAT is added.",
           "export_price_entity": "Only used when export is not net metered. Without this entity the feed-in tariff below counts.",
           "export_price_fixed": "Only used when export is not net metered and there is no export entity."
+        }
+      },
+      "earnings_common": {
+        "title": "Earnings in euro: export and investment",
+        "description": "Last step: what exported electricity is worth to you, and optionally what the system cost, for the payback time.",
+        "data": {
+          "export_mode": "What export is worth",
+          "export_fee": "Export fee (per kWh exported)",
+          "investment": "Investment (optional, for the payback time)"
+        },
+        "data_description": {
+          "export_mode": "Net metering: export is worth the full electricity price. Feed-in tariff: the market price (dynamic) or the feed-in tariff you entered.",
+          "export_fee": "What your supplier charges per kWh you export. 0 if there is no such fee."
         }
       }
     }

@@ -124,18 +124,13 @@
       },
       "earnings": {
         "title": "Ertrag in Euro",
-        "description": "Was deine Module sparen und einbringen. Wähle, wie du Strom bezahlst: Day-Ahead-Preise, die die Integration selbst abruft, den festen oder variablen Tarif aus deinem Vertrag oder einen Preissensor deines Energieversorgers (dann musst du nichts von Hand pflegen). Der nächste Schritt fragt nur, was zu dieser Wahl gehört. Ändert sich der Vertrag, wird die Vergangenheit aus deinen Statistiken neu bewertet.",
+        "description": "Was deine Module sparen und einbringen. Wähle, wie du Strom bezahlst: Day-Ahead-Preise, die die Integration selbst abruft, den festen oder variablen Tarif aus deinem Vertrag oder einen Preissensor deines Energieversorgers (dann musst du nichts von Hand pflegen). Der nächste Schritt fragt nur, was zu dieser Wahl gehört. Ändert sich der Vertrag, wird die Vergangenheit aus deinen Statistiken neu bewertet. Wählst du 'Preissensor', klicke auf Senden: im nächsten Schritt suchst du die Entität aus einer Liste.",
         "data": {
           "earnings": "Ertrag berechnen",
-          "price_source": "Mein Stromvertrag",
-          "export_mode": "Was die Einspeisung wert ist",
-          "export_fee": "Einspeisekosten (je eingespeister kWh)",
-          "investment": "Investition (optional, für die Amortisationszeit)"
+          "price_source": "Mein Stromvertrag"
         },
         "data_description": {
-          "price_source": "Dynamisch: der Preis ändert sich jede Viertelstunde (EPEX SPOT). Fest oder variabel: ein Preis (oder Hoch- und Niedertarif) aus deinem Vertrag. Preissensor: folgt einer Entität in Home Assistant, zum Beispiel aus der Integration deines Versorgers.",
-          "export_mode": "Net-Metering: Einspeisung ist den vollen Strompreis wert. Einspeisevergütung: der Börsenpreis (dynamisch) oder die Vergütung aus dem nächsten Schritt.",
-          "export_fee": "Was dein Versorger je eingespeister kWh berechnet. 0, wenn es diese Kosten nicht gibt."
+          "price_source": "Dynamisch: der Preis ändert sich jede Viertelstunde (EPEX SPOT). Fest oder variabel: ein Preis (oder Hoch- und Niedertarif) aus deinem Vertrag. Preissensor: folgt einer Entität in Home Assistant, zum Beispiel aus der Integration deines Versorgers."
         }
       },
       "earnings_dynamic": {
@@ -176,6 +171,19 @@
           "price_entity": "Der Bruttopreis: es kommen kein Aufschlag, keine Steuer und keine MwSt. mehr dazu.",
           "export_price_entity": "Gilt nur ohne Net-Metering. Ohne diese Entität gilt die Vergütung unten.",
           "export_price_fixed": "Gilt nur ohne Net-Metering und ohne Einspeise-Entität."
+        }
+      },
+      "earnings_common": {
+        "title": "Ertrag in Euro: Einspeisung und Investition",
+        "description": "Letzter Schritt: was eingespeister Strom wert ist und optional was die Anlage gekostet hat, für die Amortisationszeit.",
+        "data": {
+          "export_mode": "Was die Einspeisung wert ist",
+          "export_fee": "Einspeisekosten (je eingespeister kWh)",
+          "investment": "Investition (optional, für die Amortisationszeit)"
+        },
+        "data_description": {
+          "export_mode": "Saldierung: Einspeisung ist den vollen Strompreis wert. Einspeisevergütung: der Marktpreis (dynamisch) oder die eingegebene Vergütung.",
+          "export_fee": "Was dein Versorger je eingespeister kWh berechnet. 0, wenn es keine Kosten gibt."
         }
       }
     }
