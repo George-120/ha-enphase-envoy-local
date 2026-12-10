@@ -294,7 +294,10 @@ class EnvoyLocalConfigFlow(ConfigFlow, domain=DOMAIN):
         }
         if auth:
             data.update({k: v for k, v in auth.items() if k in data})
-        return self.async_create_entry(title=f"Envoy {self._serial}", data=data)
+        # The financial part is opt-in for new installs; existing ones keep what they had.
+        return self.async_create_entry(
+            title=f"Envoy {self._serial}", data=data, options={CONF_EARNINGS: False}
+        )
 
     # ---------------------------------------------------------------- reauth
     async def async_step_reauth(
