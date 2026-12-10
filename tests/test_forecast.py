@@ -248,3 +248,57 @@ async def test_compute_uses_the_blend_and_tracks_what_it_said(hass):
     forecast._compute(surfaces, weather, sun, LAT, LON)
     assert forecast.data.yesterday == 5.0
     assert forecast.log == [[yesterday, 5.0, 4.2]]
+
+
+def _with_clouds(days: int, clouds_matter: bool):
+    """Two radiation models that miss the clouds on some days, plus the cloud cover."""
+    import random
+
+    history, sun, extra = _two_models(days)
+    rng = random.Random(7)
+    cover_by_day: dict = {}
+    low: dict = {}
+    for moment in history.ghi:
+        day = moment.date()
+        cover_by_day.setdefault(day, rng.choice([0.0, 20.0, 60.0, 100.0]))
+        low[moment] = cover_by_day[day]
+    history.low = low
+    history.mid = dict.fromkeys(low, 0.0)
+    history.high = dict.fromkeys(low, 0.0)
+    if clouds_matter:
+        clouds = fc.cloud_weather(history, sun)
+        target = fc.expected_production(clouds, [extra["info"]], LAT, LON, sun, False)
+    else:
+        target = extra["target"]
+    return history, sun, extra["info"], target
+
+
+def test_cloudiness_counts_low_clouds_most():
+    assert fc.cloudiness(None, None, None) is None
+    assert fc.cloudiness(0, 0, 0) == 0
+    assert fc.cloudiness(100, 0, 0) == pytest.approx(1.0)
+    assert fc.cloudiness(0, 0, 100) == pytest.approx(0.35)
+    assert fc.cloudiness(50, 50, 0) == pytest.approx(1 - 0.5 * 0.6)
+
+
+def test_cloud_cover_joins_the_models_when_it_helps():
+    history, sun, info, target = _with_clouds(60, clouds_matter=True)
+    blend = fc.learn_blend(history, [info], LAT, LON, sun, target)
+    check = blend["cloud_check"]
+    assert check["used"] is True
+    assert check["error_with"] < check["error_without"]
+    assert blend["weights"][fc.CLOUD_MODEL] > 0.5
+
+
+def test_cloud_cover_stays_out_when_it_adds_nothing():
+    history, sun, info, target = _with_clouds(60, clouds_matter=False)
+    blend = fc.learn_blend(history, [info], LAT, LON, sun, target)
+    assert blend["cloud_check"]["used"] is False
+    assert fc.CLOUD_MODEL not in blend["weights"]
+
+
+def test_day_clouds_per_day():
+    history, sun, _, _ = _with_clouds(4, clouds_matter=False)
+    start = min(history.ghi).replace(hour=0, minute=0)
+    clouds = fc.day_clouds(history, sun, start)
+    assert clouds and all(0 <= v <= 100 for v in clouds.values())

@@ -71,10 +71,11 @@ WEATHER_MODELS = (
 )
 HOURLY = (
     "shortwave_radiation,direct_normal_irradiance,diffuse_radiation,temperature_2m,"
-    "wind_speed_10m,relative_humidity_2m,snow_depth"
+    "wind_speed_10m,relative_humidity_2m,snow_depth,"
+    "cloud_cover_low,cloud_cover_mid,cloud_cover_high"
 )
 LEARN_DAYS = 365
-MODEL = 5  # bump when the learning changes: everything is learned again
+MODEL = 6  # bump when the learning changes: everything is learned again
 STORAGE_VERSION = 1
 PAST_DAYS = 7
 FORECAST_DAYS = 4  # today in UTC can still be yesterday locally
@@ -108,6 +109,13 @@ SNOW_FROM = 0.01  # m of forecast snow depth from which the panels are (partly) 
 SNOW_FULL = 0.02
 SNOW_LOSS = 0.5  # backtested on a week of snow: error of those days 62 % -> 41 %
 LOG_DAYS = 60
+# A forecast straight from the cloud cover: clear-sky light on the roof, dimmed
+# by the clouds the weather models expect. It joins the weather models as one
+# more voice, and only when it makes the forecast better on held-back days.
+CLOUD_MODEL = "cloud_cover"
+CLOUD_WEIGHTS = (1.0, 0.8, 0.35)  # how much low, middle and high clouds block
+CLOUD_FOLDS = 4
+CLOUD_MIN_GAIN = 0.001  # share of the production the error must drop to be used
 
 
 @dataclass
@@ -125,6 +133,7 @@ class ForecastData:
     power_now: float | None = None  # W
     calibration: dict[str, dict[str, Any]] = field(default_factory=dict)
     blend: dict[str, Any] | None = None  # learned weight of every weather model
+    clouds: dict[str, int] = field(default_factory=dict)  # day offset -> % of the daylight clouded over
     error_30d: float | None = None  # % mean error per day of the day-ahead forecast
     intraday: float | None = None  # measured / expected over the last hour
     updated: datetime | None = None
@@ -142,6 +151,9 @@ class Weather:
     wind: dict[datetime, float] = field(default_factory=dict)  # km/h
     humidity: dict[datetime, float] = field(default_factory=dict)  # %
     snow: dict[datetime, float] = field(default_factory=dict)  # m on the ground
+    low: dict[datetime, float] = field(default_factory=dict)  # % cloud cover below 3 km
+    mid: dict[datetime, float] = field(default_factory=dict)  # 3-8 km
+    high: dict[datetime, float] = field(default_factory=dict)  # above 8 km
     # The same hours per weather model (empty for a single source); this object
     # then holds their average.
     models: dict[str, Weather] = field(default_factory=dict)
@@ -456,6 +468,9 @@ WEATHER_FIELDS = {
     "wind": ("wind_speed_10m", True),
     "humidity": ("relative_humidity_2m", True),
     "snow": ("snow_depth", True),
+    "low": ("cloud_cover_low", True),
+    "mid": ("cloud_cover_mid", True),
+    "high": ("cloud_cover_high", True),
 }
 
 
@@ -548,6 +563,40 @@ def expected_production(
     return total
 
 
+def _blend_predict(values: list[float], wet: float, weights: list[float], wet_weight: float) -> float:
+    level = sum(v * w for v, w in zip(values, weights, strict=True))
+    return max(0.0, level + wet_weight * sum(values) / len(values) * wet)
+
+
+def blend_cv_error(rows: list[tuple[list[float], float, float, Any]], columns: list[int]) -> float | None:
+    """Error per day (share of the production) on days the fit has not seen.
+
+    The days are held back in turn, a week at a time, so the number says how
+    the mix does on weather it was not fitted on.
+    """
+    errors: dict[Any, float] = {}
+    produced = 0.0
+    for fold in range(CLOUD_FOLDS):
+        train = [
+            ([values[c] for c in columns], wet, actual)
+            for values, wet, actual, day in rows
+            if (day.toordinal() // 7) % CLOUD_FOLDS != fold
+        ]
+        fitted = fit_blend(train) if train else None
+        if fitted is None:
+            return None
+        weights, wet_weight = fitted
+        for values, wet, actual, day in rows:
+            if (day.toordinal() // 7) % CLOUD_FOLDS != fold:
+                continue
+            predicted = _blend_predict([values[c] for c in columns], wet, weights, wet_weight)
+            errors[day] = errors.get(day, 0.0) + predicted - actual
+            produced += actual
+    if produced <= 0:
+        return None
+    return sum(abs(e) for e in errors.values()) / produced
+
+
 def learn_blend(
     history: Weather,
     infos: list[dict[str, Any]],
@@ -556,32 +605,68 @@ def learn_blend(
     sun: dict[datetime, tuple[float, float]],
     target: dict[datetime, float],
 ) -> dict[str, Any] | None:
-    """Weigh the weather models against a year of real production."""
+    """Weigh the weather models against a year of real production.
+
+    The forecast straight from the cloud cover is tried as one more voice. It
+    is kept only when the error on held-back days drops: the radiation of the
+    weather models already holds their clouds, so it has to earn its place.
+    """
     if len(history.models) < 2:
         return None
     names = sorted(history.models)
-    per_model = [expected_production(history.models[m], infos, lat, lon, sun, False) for m in names]
-    rows: list[tuple[list[float], float, float]] = []
-    days: set[Any] = set()
-    for moment, actual in target.items():
-        if moment not in sun or sun[moment][0] <= 0:
-            continue
-        values = [series.get(moment) for series in per_model]
-        if any(v is None for v in values):
-            continue
-        rows.append((values, humid(history.humidity.get(moment)), actual))  # type: ignore[arg-type]
-        days.add(dt_util.as_local(moment).date())
+    sources = [history.models[m] for m in names]
+    clouds = cloud_weather(history, sun)
+    if clouds is not None:
+        names.append(CLOUD_MODEL)
+        sources.append(clouds)
+    per_model = [expected_production(source, infos, lat, lon, sun, False) for source in sources]
+    radiation = [i for i, name in enumerate(names) if name != CLOUD_MODEL]
+
+    def collect(columns: list[int]) -> list[tuple[list[float], float, float, Any]]:
+        rows = []
+        for moment, actual in target.items():
+            if moment not in sun or sun[moment][0] <= 0:
+                continue
+            values = [per_model[c].get(moment) for c in columns]
+            if any(v is None for v in values):
+                continue
+            rows.append((values, humid(history.humidity.get(moment)), actual, dt_util.as_local(moment).date()))
+        return rows
+
+    rows = collect(radiation)
+    days = {row[3] for row in rows}
     if len(days) < BLEND_MIN_DAYS or len(rows) < BLEND_MIN_DAYS * 6:
         return None
-    fitted = fit_blend(rows)
+    used = radiation
+    check: dict[str, Any] | None = None
+    if clouds is not None:
+        both = collect(list(range(len(names))))
+        # Judge both on the same hours; old history may lack the cloud cover.
+        if len(both) >= 0.8 * len(rows) and len({row[3] for row in both}) >= BLEND_MIN_DAYS:
+            without = blend_cv_error(both, radiation)
+            with_clouds = blend_cv_error(both, list(range(len(names))))
+            if without is not None and with_clouds is not None:
+                better = with_clouds < without - CLOUD_MIN_GAIN
+                check = {
+                    "error_without": round(without * 100, 1),
+                    "error_with": round(with_clouds * 100, 1),
+                    "used": better,
+                    "days": len({row[3] for row in both}),
+                }
+                if better:
+                    used, rows, days = list(range(len(names))), both, {row[3] for row in both}
+    fitted = fit_blend([([row[0][i] for i in range(len(used))], row[1], row[2]) for row in rows])
     if fitted is None:
         return None
     weights, wet = fitted
-    return {
-        "weights": {name: round(w, 4) for name, w in zip(names, weights, strict=True)},
+    blend = {
+        "weights": {names[c]: round(w, 4) for c, w in zip(used, weights, strict=True)},
         "humidity": round(wet, 4),
         "days": len(days),
     }
+    if check:
+        blend["cloud_check"] = check
+    return blend
 
 
 def energy_between(hourly: dict[datetime, float], begin: datetime, end: datetime) -> float:
@@ -607,6 +692,73 @@ def clear_sky(elevation: float) -> tuple[float, float, float]:
     dhi = min(ghi, 0.1 * ghi + 25 * min(1.0, cos_zen * 5))
     dni = (ghi - dhi) / cos_zen if cos_zen > 0.02 else 0.0
     return ghi, dni, dhi
+
+
+def cloudiness(low: float | None, mid: float | None, high: float | None) -> float | None:
+    """0..1: how much of the sky the clouds close off, thick low clouds counting most."""
+    if low is None and mid is None and high is None:
+        return None
+    clear = 1.0
+    for cover, weight in zip((low, mid, high), CLOUD_WEIGHTS, strict=True):
+        clear *= 1 - weight * min(1.0, max(0.0, (cover or 0.0) / 100))
+    return 1 - clear
+
+
+def cloud_weather(weather: Weather, sun: dict[datetime, tuple[float, float]]) -> Weather | None:
+    """The light the cloud cover leaves of a cloudless sky, as a source of weather.
+
+    Kasten & Czeplak: global = clear sky x (1 - 0.75 N^3.4), and the share of
+    diffuse light grows from 30 % under a clear sky to all of it when overcast.
+    The cloud cover is the mean of the weather models. None without cloud data.
+    """
+    ghi: dict[datetime, float] = {}
+    dni: dict[datetime, float] = {}
+    dhi: dict[datetime, float] = {}
+    for moment in weather.ghi:
+        if moment not in sun:
+            continue
+        n = cloudiness(weather.low.get(moment), weather.mid.get(moment), weather.high.get(moment))
+        if n is None:
+            continue
+        elev = sun[moment][0]
+        clear_ghi, clear_dni, _ = clear_sky(elev)
+        total = clear_ghi * (1 - 0.75 * n**3.4)
+        diffuse = min(total, total * (0.3 + 0.7 * n * n))
+        cos_zen = math.sin(math.radians(elev)) if elev > 0 else 0.0
+        ghi[moment] = total
+        dhi[moment] = diffuse
+        dni[moment] = min(clear_dni, (total - diffuse) / cos_zen) if cos_zen > 0.02 else 0.0
+    if len(ghi) < 24:
+        return None
+    return Weather(
+        ghi=ghi, dni=dni, dhi=dhi, temp=weather.temp, wind=weather.wind,
+        humidity=weather.humidity, snow=weather.snow,
+    )
+
+
+def day_clouds(
+    weather: Weather, sun: dict[datetime, tuple[float, float]], start: datetime
+) -> dict[str, int]:
+    """Per day (-1 = yesterday ... 2): % of the daylight the clouds close off.
+
+    Weighted with the clear-sky light, so clouds at noon count more than at dusk.
+    """
+    out: dict[str, int] = {}
+    for offset in (-1, 0, 1, 2):
+        begin = start + timedelta(days=offset)
+        light = covered = 0.0
+        for moment in weather.ghi:
+            if not begin < moment <= begin + timedelta(days=1) or moment not in sun:
+                continue
+            n = cloudiness(weather.low.get(moment), weather.mid.get(moment), weather.high.get(moment))
+            clear = clear_sky(sun[moment][0])[0]
+            if n is None or clear <= 0:
+                continue
+            light += clear
+            covered += clear * n
+        if light > 0:
+            out[str(offset)] = round(covered / light * 100)
+    return out
 
 
 def off_hours(
@@ -1099,7 +1251,11 @@ class SolarForecast:
             }
         # What every weather model expects, then their learned mix. Until the
         # models are weighed: their average with the factor of the last weeks.
-        models = weather.models or {"": weather}
+        models = dict(weather.models) or {"": weather}
+        if self._blend and (self._blend.get("weights") or {}).get(CLOUD_MODEL):
+            clouds = cloud_weather(weather, sun)
+            if clouds is not None:
+                models[CLOUD_MODEL] = clouds
         blend = self._blend if self._blend and set(self._blend.get("weights") or {}) & set(models) else None
         per_model = {
             name: expected_production(source, infos, lat, lon, sun, blend is None)
@@ -1169,6 +1325,7 @@ class SolarForecast:
             power_now=round(current, 0),
             calibration=calibration,
             blend=blend,
+            clouds=day_clouds(weather, sun, start),
             error_30d=self._error_30d(),
             intraday=round(intraday, 2) if intraday is not None else None,
             updated=now,

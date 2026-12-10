@@ -2292,7 +2292,7 @@ const FT = {
     expected: "Expected", actual: "Produced", of_expected: "of expected", so_far: "expected so far",
     no_forecast: "No forecast yet. Turn on 'Solar forecast' in the options of Enphase Envoy Local (on by default) and wait a minute.",
     calibrated: "Calibrated on {n} sunny days of your own system", not_calibrated: "Not calibrated yet: becomes accurate after the first sunny day",
-    peak: "Peak", now: "now", source: "Weather: Open-Meteo",
+    peak: "Peak", now: "now", source: "Weather: Open-Meteo", clouds: "Share of the daylight clouded over",
     compass: "N,NNE,NE,ENE,E,ESE,SE,SSE,S,SSW,SW,WSW,W,WNW,NW,NNW", learned: "learned from your panels", assumed: "assumed", roof: "Roof",
   },
   nl: {
@@ -2300,7 +2300,7 @@ const FT = {
     expected: "Verwacht", actual: "Opgewekt", of_expected: "van verwacht", so_far: "verwacht tot nu",
     no_forecast: "Nog geen verwachting. Zet 'Opbrengstverwachting' aan in de opties van Enphase Envoy Local (staat standaard aan) en wacht een minuut.",
     calibrated: "Gekalibreerd op {n} zonnige dagen van je eigen installatie", not_calibrated: "Nog niet gekalibreerd: wordt nauwkeurig na de eerste zonnige dag",
-    peak: "Piek", now: "nu", source: "Weer: Open-Meteo",
+    peak: "Piek", now: "nu", source: "Weer: Open-Meteo", clouds: "Deel van het daglicht dat bewolkt is",
     compass: "N,NNO,NO,ONO,O,OZO,ZO,ZZO,Z,ZZW,ZW,WZW,W,WNW,NW,NNW", learned: "geleerd van je panelen", assumed: "aangenomen", roof: "Dak",
   },
   de: {
@@ -2308,7 +2308,7 @@ const FT = {
     expected: "Erwartet", actual: "Erzeugt", of_expected: "der Prognose", so_far: "bisher erwartet",
     no_forecast: "Noch keine Prognose. Aktiviere 'Solarprognose' in den Optionen von Enphase Envoy Local (standardmäßig aktiv) und warte eine Minute.",
     calibrated: "Kalibriert anhand von {n} sonnigen Tagen deiner eigenen Anlage", not_calibrated: "Noch nicht kalibriert: wird nach dem ersten sonnigen Tag genau",
-    peak: "Spitze", now: "jetzt", source: "Wetter: Open-Meteo",
+    peak: "Spitze", now: "jetzt", source: "Wetter: Open-Meteo", clouds: "Anteil des Tageslichts unter Wolken",
     compass: "N,NNO,NO,ONO,O,OSO,SO,SSO,S,SSW,SW,WSW,W,WNW,NW,NNW", learned: "von deinen Modulen gelernt", assumed: "angenommen", roof: "Dach",
   },
 };
@@ -2387,6 +2387,7 @@ class EnphaseForecastCard extends HTMLElement {
               <span class="dn">${esc(this._t(names[d]))}</span>
               <span class="dd"></span>
               <b class="dv">–</b>
+              <span class="dc"></span>
               <span class="dbar"><i></i></span>
             </button>`
           )
@@ -2518,6 +2519,9 @@ class EnphaseForecastCard extends HTMLElement {
       const act = d <= 0 ? sum(from, to, actualRows) : null;
       b.querySelector(".dd").textContent = new Date(from).toLocaleDateString(this._locale(), { weekday: "short", day: "numeric" });
       b.querySelector(".dv").textContent = `${(d < 0 && act ? act : exp).toFixed(1)} kWh`;
+      const cloud = this._fc?.attributes.clouds?.[String(d)];
+      b.querySelector(".dc").textContent = cloud == null ? "" : `${cloud < 25 ? "☀️" : cloud < 60 ? "⛅" : cloud < 85 ? "🌥️" : "☁️"} ${cloud}%`;
+      b.querySelector(".dc").title = this._t("clouds");
       b.classList.toggle("on", d === this._day);
       b._exp = exp;
     });
@@ -2647,6 +2651,7 @@ const FORECAST_STYLE = `
   .dn { font-size: .78rem; font-weight: 600; }
   .dd { font-size: .7rem; color: var(--secondary-text-color); }
   .dv { font-size: 1.05rem; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .dc { font-size: .7rem; color: var(--secondary-text-color); min-height: 1em; }
   .dbar { height: 4px; border-radius: 2px; background: rgba(127,127,127,.2); overflow:hidden; margin-top: 6px; }
   .dbar i { display:block; height:100%; width:0; border-radius:2px; background: rgb(var(--sun)); transition: width .8s ease; }
   .figures { display:flex; gap: 22px; flex-wrap: wrap; align-items: baseline; margin-bottom: 8px; }
@@ -4365,11 +4370,14 @@ class EnphaseEarningsCard extends EnphaseBaseCard {
 
   _build() {
     this.shadowRoot.innerHTML = `
-      <style>${SIZE_STYLE}${XSTYLE}${EARN_STYLE}${GLASS}${CLEAN}</style>
+      <style>${SIZE_STYLE}${XSTYLE}${EARN_STYLE}${GLASS}${CLEAN}${LUX_STYLE}</style>
       <ha-card>
         <div class="top"><div class="title">${esc(this._config.title || this._e("title"))}</div><span class="pnow"></span></div>
         <div class="alert" hidden>⚠ ${esc(this._e("negative"))}</div>
-        <button class="hero"><span class="cap">${esc(this._e("today"))}</span><b class="eur">–</b>
+        <button class="hero"><svg class="spark" viewBox="0 0 300 60" preserveAspectRatio="none">
+            <defs><linearGradient id="spg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(255,176,32,.45)"/><stop offset="1" stop-color="rgba(255,176,32,0)"/></linearGradient></defs>
+            <path class="a" d=""/><path class="l" d=""/></svg>
+          <span class="cap">${esc(this._e("today"))}</span><b class="eur">–</b>
           <span class="split"></span></button>
         <div class="tiles">
           <button class="tile t-month"><span>${esc(this._e("month"))}</span><b>–</b></button>
@@ -4404,7 +4412,8 @@ class EnphaseEarningsCard extends EnphaseBaseCard {
     const loc = this._locale();
     const eur = (v, d = 2) => (v == null ? "–" : v.toLocaleString(loc, { style: "currency", currency: "EUR", minimumFractionDigits: d, maximumFractionDigits: d }));
     const today = this._g("earnings_today");
-    q(".eur").textContent = eur(today);
+    countTo(q(".eur"), today, eur);
+    this._spark();
     const saved = this._g("savings_today"), exp = this._g("export_revenue_today");
     q(".split").textContent = saved == null ? "" : `${eur(saved)} ${this._e("saved")} · ${eur(exp)} ${this._e("exported")}`;
     q(".t-month b").textContent = eur(this._g("earnings_month"), 0);
@@ -4437,6 +4446,27 @@ class EnphaseEarningsCard extends EnphaseBaseCard {
     q(".t-ftom b").textContent = eur(tomorrow);
     q(".t-ftom small").textContent = tomorrow == null ? this._fin("later") : kwh("forecast_earnings_tomorrow");
     this._chart(this._gState("electricity_price")?.attributes.prices || []);
+  }
+
+  // The last weeks behind today's amount: how the days have been going.
+  _spark() {
+    const days = this._gState("earnings_month")?.attributes.days || [];
+    const vals = days.slice(-30).map((d) => d[1] + d[2]);
+    const sig = vals.join();
+    if (sig === this._sparkSig) return;
+    this._sparkSig = sig;
+    const svg = this.shadowRoot.querySelector(".spark");
+    if (vals.length < 3) { svg.style.display = "none"; return; }
+    svg.style.display = "";
+    const hi = Math.max(0.01, ...vals), lo = Math.min(0, ...vals);
+    const pts = vals.map((v, i) => [(i / (vals.length - 1)) * 300, 56 - ((v - lo) / (hi - lo)) * 50]);
+    let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], mx = (x0 + x1) / 2;
+      d += ` C${mx.toFixed(1)},${y0.toFixed(1)} ${mx.toFixed(1)},${y1.toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`;
+    }
+    svg.querySelector(".l").setAttribute("d", d);
+    svg.querySelector(".a").setAttribute("d", `${d} L300,60 L0,60 Z`);
   }
 
   _chart(rows) {
@@ -4497,6 +4527,63 @@ const EARN_STYLE = `
  * Money cards: earnings history, payback and the electricity bill.
  * They read the earnings sensors (day-ahead prices) of the integration.
  * =================================================================== */
+
+// Numbers that count up to their value (once on first paint, then on every change).
+function countTo(el, to, format) {
+  if (!el) return;
+  if (to == null || !Number.isFinite(to)) {
+    cancelAnimationFrame(el._raf);
+    el._v = undefined;
+    el.textContent = format(to);
+    return;
+  }
+  if (el._v === to) return;
+  const from = el._v ?? 0;
+  el._v = to;
+  cancelAnimationFrame(el._raf);
+  if (Math.abs(to - from) < 0.005 || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    el.textContent = format(to);
+    return;
+  }
+  const t0 = performance.now();
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / 900), ease = 1 - (1 - k) ** 3;
+    el.textContent = format(from + (to - from) * ease);
+    if (k < 1) el._raf = requestAnimationFrame(step);
+  };
+  el._raf = requestAnimationFrame(step);
+}
+
+// The finish of the money cards: gold figures, a soft sheen, bars that grow.
+const LUX_STYLE = `
+  :host { --gold: linear-gradient(120deg, #ffe7a8 0%, #ffc24a 38%, #ff9a1f 72%, #ffd27a 100%); }
+  ha-card::after { content:""; position:absolute; left: 22px; right: 22px; top: 0; height: 1px; pointer-events:none;
+                   background: linear-gradient(90deg, transparent, rgba(255,200,90,.75), transparent); }
+  .hero { position: relative; overflow: hidden; isolation: isolate; }
+  .hero::before { content:""; position:absolute; inset:-40% -60%; z-index:-1; pointer-events:none;
+                  background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,.09) 50%, transparent 58%);
+                  animation: sheen 7s ease-in-out infinite; }
+  @keyframes sheen { 0%, 55% { transform: translateX(-45%); } 100% { transform: translateX(45%); } }
+  .hero .eur, .sunc { background: var(--gold); -webkit-background-clip: text; background-clip: text;
+                      -webkit-text-fill-color: transparent; color: transparent; }
+  .bhero .eur { background: linear-gradient(120deg, #9ff0cc, #45D69A 45%, #23b37c); -webkit-background-clip: text; background-clip: text; }
+  .hero .spark { position:absolute; left:0; right:0; bottom:0; width:100%; height: 44%; z-index:-1; opacity:.38; pointer-events:none; }
+  .hero .spark path.a { fill: url(#spg); } .hero .spark path.l { fill:none; stroke: rgba(255,190,70,.9); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+  .tile, .rec, .ln, .fb { transition: transform .18s ease, box-shadow .18s ease, opacity .25s ease; }
+  .tile:hover, .rec:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -12px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.12) !important; }
+  .tile b { letter-spacing: -.01em; }
+  .fbars.anim .fb .col i { transform-origin: bottom; animation: grow .7s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 22ms); }
+  @keyframes grow { from { transform: scaleY(0); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
+  .fb:hover .col i { filter: brightness(1.15); }
+  .fb i.s { box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+  .fb i.e { box-shadow: inset 0 1px 0 rgba(255,255,255,.4); }
+  .ring .rv { filter: drop-shadow(0 0 6px rgba(255,190,70,.55)); }
+  .ring .rt { stroke-dasharray: 1.2 3.4; stroke-width: 11; }
+  .splitbar { box-shadow: inset 0 1px 2px rgba(0,0,0,.35); }
+  .splitbar .s, .ctrack i { box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+  .rec .ico { background: radial-gradient(120% 120% at 30% 20%, rgba(255,214,120,.35), rgba(255,176,32,.08)); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
+  @media (prefers-reduced-motion: reduce) { .hero::before, .fbars.anim .fb .col i { animation: none; } }
+`;
 
 const FIN_T = {
   en: { history: "Earnings history", days: "Days", months: "Months", years: "Years", total: "Earned", saved: "Self-use",
@@ -4564,7 +4651,7 @@ class EnphaseEarningsHistoryCard extends EnphaseMoneyCard {
     this._tab = this._tab || this._config.view || "months";
     this._year = this._year || new Date().getFullYear();
     this.shadowRoot.innerHTML = `
-      <style>${SIZE_STYLE}${XSTYLE}${ENERGY_STYLE}${FIN_STYLE}${GLASS}${CLEAN}</style>
+      <style>${SIZE_STYLE}${XSTYLE}${ENERGY_STYLE}${FIN_STYLE}${GLASS}${CLEAN}${LUX_STYLE}</style>
       <ha-card>
         <div class="top">
           <div class="title">${esc(this._config.title || this._f("history"))}</div>
@@ -4649,11 +4736,15 @@ class EnphaseEarningsHistoryCard extends EnphaseMoneyCard {
       : byYear ? String(this._year) : this._tab === "days" ? this._f("days") : `${first} – ${last}`;
     const total = sum.s + sum.e;
     q(".figs").innerHTML = `
-      <div><b class="big sunc">${this._eur(total, total >= 1000 ? 0 : 2)}</b><span class="cap">${esc(this._f("total").toLowerCase())}</span></div>
+      <div><b class="big sunc htotal"></b><span class="cap">${esc(this._f("total").toLowerCase())}</span></div>
       <div><b>${this._eur(sum.s, 0)}</b><span class="cap">${esc(this._f("saved").toLowerCase())}</span></div>
       <div><b>${this._eur(sum.e, 0)}</b><span class="cap">${esc(this._f("exported").toLowerCase())}</span></div>
       <div><b>${fmt(sum.kwh, 0)}</b><span class="cap">kWh</span></div>
       ${sum.kwh > 1 ? `<div><b>${this._eur(total / sum.kwh, 3)}</b><span class="cap">${esc(this._f("perkwh"))}</span></div>` : ""}`;
+    const headline = q(".htotal");
+    headline._v = this._headline;
+    countTo(headline, total, (v) => this._eur(v, total >= 1000 ? 0 : 2));
+    this._headline = total;
     const hi = Math.max(0.01, ...rows.map((r) => Math.max(r.s, 0) + Math.max(r.e, 0)));
     const lo = Math.min(0, ...rows.map((r) => Math.min(r.e, 0)));
     const span = hi - lo;
@@ -4661,11 +4752,15 @@ class EnphaseEarningsHistoryCard extends EnphaseMoneyCard {
     const bars = q(".fbars");
     bars.style.gridTemplateColumns = `repeat(${rows.length}, minmax(0, 1fr))`;
     bars.classList.toggle("dense", rows.length > 14);
+    // Grow the bars when another view is opened, not on every new reading.
+    const view = `${this._tab}|${this._year}`;
+    bars.classList.toggle("anim", view !== this._view);
+    this._view = view;
     bars.innerHTML = rows.map((r) => {
       const sH = (Math.max(r.s, 0) / span) * 100, eH = (Math.abs(r.e) / span) * 100;
       const t = r.s + r.e;
       const neg = r.e < 0;
-      return `<button class="fb${r.k === this._sel ? " on" : ""}${this._sel && r.k !== this._sel ? " dim" : ""}" data-k="${esc(r.k)}" title="${esc(r.name)}: ${this._eur(t)}">
+      return `<button class="fb${r.k === this._sel ? " on" : ""}${this._sel && r.k !== this._sel ? " dim" : ""}" style="--i:${rows.indexOf(r)}" data-k="${esc(r.k)}" title="${esc(r.name)}: ${this._eur(t)}">
         <b>${t ? fmt(t, Math.abs(t) < 10 ? 1 : 0) : ""}</b>
         <span class="col" style="--zero:${zero.toFixed(2)}%">
           ${neg ? "" : `<i class="e" style="height:${eH.toFixed(2)}%;bottom:calc(${zero.toFixed(2)}% + ${sH.toFixed(2)}%)"></i>`}
@@ -4699,7 +4794,7 @@ class EnphasePaybackCard extends EnphaseMoneyCard {
   _build() {
     const R = 52, C = 2 * Math.PI * R;
     this.shadowRoot.innerHTML = `
-      <style>${SIZE_STYLE}${XSTYLE}${FIN_STYLE}${GLASS}${CLEAN}</style>
+      <style>${SIZE_STYLE}${XSTYLE}${FIN_STYLE}${GLASS}${CLEAN}${LUX_STYLE}</style>
       <ha-card>
         <div class="top"><div class="title">${esc(this._config.title || this._f("payback"))}</div><span class="cap psince"></span></div>
         <div class="pay">
@@ -4741,7 +4836,7 @@ class EnphasePaybackCard extends EnphaseMoneyCard {
     q(".msg").hidden = !!investment;
     q(".rv").style.strokeDashoffset = String(this._C * (1 - Math.min(1, Math.max(0, (pct || 0) / 100))));
     q(".rp").textContent = pct == null ? this._eur(total, 0) : `${fmt(pct, pct < 10 ? 1 : 0)}%`;
-    q(".p-earned b").textContent = this._eur(total, 0);
+    countTo(q(".p-earned b"), total, (v) => this._eur(v, 0));
     q(".p-inv b").textContent = investment ? this._eur(investment, 0) : "–";
     const togo = this._g("investment_remaining");
     q(".p-togo b").textContent = investment ? this._eur(togo ?? Math.max(0, investment - (total || 0)), 0) : "–";
@@ -4780,7 +4875,7 @@ class EnphaseBillCard extends EnphaseMoneyCard {
   _build() {
     this._tab = this._tab || this._config.period || "month";
     this.shadowRoot.innerHTML = `
-      <style>${SIZE_STYLE}${XSTYLE}${ENERGY_STYLE}${FIN_STYLE}${GLASS}${CLEAN}</style>
+      <style>${SIZE_STYLE}${XSTYLE}${ENERGY_STYLE}${FIN_STYLE}${GLASS}${CLEAN}${LUX_STYLE}</style>
       <ha-card>
         <div class="top">
           <div class="title">${esc(this._config.title || this._f("bill"))}</div>
@@ -4824,7 +4919,7 @@ class EnphaseBillCard extends EnphaseMoneyCard {
     const saved = this._g(`savings_${p}`) || 0, back = this._g(`export_revenue_${p}`) || 0;
     const without = grid + saved, withPanels = grid - back;
     const diff = saved + back;
-    q(".eur").textContent = this._eur(diff, Math.abs(diff) >= 1000 ? 0 : 2);
+    countTo(q(".eur"), diff, (v) => this._eur(v, Math.abs(diff) >= 1000 ? 0 : 2));
     q(".bpct").textContent = without > 0.005 ? `${fmt(Math.min(999, (diff / without) * 100), 0)}% ${this._f("lower")}` : "";
     const scale = Math.max(without, Math.abs(withPanels), 0.01);
     q(".without").style.width = `${(Math.max(0, without) / scale) * 100}%`;

@@ -1238,6 +1238,8 @@ class EnvoyForecastSensor(EnvoyEntity, SensorEntity):
             # error per day of the day-ahead forecast over the last 30 days and
             # the last days as [date, forecast kWh, produced kWh].
             "weather_models": fc.data.blend,
+            # % of the daylight clouded over, per day (-1 = yesterday ... 2).
+            "clouds": fc.data.clouds,
             "error_30d": fc.data.error_30d,
             "accuracy": fc.log[-14:],
             "intraday": fc.data.intraday,
