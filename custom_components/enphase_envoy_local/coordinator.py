@@ -465,7 +465,11 @@ class EnvoyCoordinator(DataUpdateCoordinator[EnvoyData]):
                 self.layout_status = "no Enlighten e-mail/password (token only)"
             return
         fetched = (self.layout or {}).get("fetched")
-        if fetched and dt_util.utcnow() - dt_util.parse_datetime(fetched) < LAYOUT_MAX_AGE:
+        if (
+            fetched
+            and "lifetime_energy" in (self.layout or {})
+            and dt_util.utcnow() - dt_util.parse_datetime(fetched) < LAYOUT_MAX_AGE
+        ):
             return
         self.config_entry.async_create_background_task(
             self.hass, self._async_fetch_layout(), f"{DOMAIN} panel layout"

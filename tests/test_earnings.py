@@ -174,3 +174,20 @@ async def test_options_flow_asks_what_belongs_to_the_contract(hass, mock_client,
 def test_parse_earlier_years():
     rows = earn.parse_earlier("2020: 3900 kWh, 520 euro\n2021; 4.100,5 ; 610,25\n2022: 3800\nonzin\n")
     assert rows == [(2020, 3900.0, 520.0), (2021, 4100.5, 610.25), (2022, 3800.0, None)]
+
+
+def test_years_before_the_data_come_from_enlighten():
+    from types import SimpleNamespace
+
+    e = earn.Earnings.__new__(earn.Earnings)
+    # 10 days from 2022-12-27, then Home Assistant data starts on 2023-01-02
+    e.coordinator = SimpleNamespace(
+        layout={"lifetime_energy": {"start_date": "2022-12-27", "production": [1000] * 10}},
+        config_entry=SimpleNamespace(options={}),
+    )
+    e.data = {"total": {"since": "2023-01-02T10:00:00+00:00", "wh": 0, "savings": 0, "export": 0}}
+    assert e._enlighten_years() == {2022: 5.0, 2023: 1.0}
+    rows = e.earlier()
+    assert rows[0][0] == 2022 and rows[0][3] == 5.0 and rows[0][4] is True
+    e.coordinator.config_entry.options = {earn.CONF_EARLIER: "2022: 7000 kWh, 900 euro"}
+    assert e.earlier()[0] == [2022, 900.0, 0.0, 7000.0, False]

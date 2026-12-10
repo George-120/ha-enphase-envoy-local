@@ -817,6 +817,7 @@ class EnvoyClient:
                     if not serials or found_serials & serials:
                         layout["system_id"] = layout.get("system_id") or candidate
                         layout["models"] = await self._models_of(web, candidate, xhr)
+                        layout["lifetime_energy"] = await self._lifetime_of(web, candidate, xhr)
                         return layout
                     if fallback is None and not found_serials:
                         fallback = layout
@@ -853,6 +854,29 @@ class EnvoyClient:
                 return layout
             keys = sorted(raw)[:8] if isinstance(raw, dict) else type(raw).__name__
             self.layout_trace.append(f"{short}: no arrays (keys {keys})")
+        return None
+
+    async def _lifetime_of(
+        self, web: aiohttp.ClientSession, system: str, headers: dict[str, str]
+    ) -> dict[str, Any] | None:
+        """Daily production since the system started (Wh per day), for the years before Home Assistant."""
+        for url in (
+            f"{ENLIGHTEN_URL}/pv/systems/{system}/lifetime_energy",
+            f"{ENLIGHTEN_URL}/systems/{system}/lifetime_energy",
+        ):
+            try:
+                async with web.get(url, headers=headers) as resp:
+                    if resp.status != 200:
+                        continue
+                    raw = json.loads(await resp.text())
+            except (aiohttp.ClientError, asyncio.TimeoutError, json.JSONDecodeError):
+                continue
+            production = raw.get("production") if isinstance(raw, dict) else None
+            if raw.get("start_date") and isinstance(production, list) and production:
+                return {
+                    "start_date": raw["start_date"],
+                    "production": [int(v) if isinstance(v, (int, float)) else 0 for v in production],
+                }
         return None
 
     async def _models_of(

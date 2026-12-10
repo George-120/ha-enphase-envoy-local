@@ -363,16 +363,41 @@ class Earnings:
         value = self.coordinator.config_entry.options.get(CONF_INVESTMENT)
         return float(value) if value else None
 
+    def _enlighten_years(self) -> dict[int, float]:
+        """kWh per year from Enlighten's lifetime history, for the days before Home Assistant had data."""
+        layout = getattr(self.coordinator, "layout", None) or {}
+        life = layout.get("lifetime_energy") or {}
+        since = (self.data.get("total") or {}).get("since")
+        first = dt_util.parse_datetime(since) if since else None
+        try:
+            start = datetime.fromisoformat(life["start_date"]).date()
+        except (KeyError, ValueError, TypeError):
+            return {}
+        cutoff = dt_util.as_local(first).date() if first else None
+        years: dict[int, float] = {}
+        for index, wh in enumerate(life.get("production") or []):
+            day = start + timedelta(days=index)
+            if cutoff is None or day >= cutoff:
+                break
+            years[day.year] = years.get(day.year, 0.0) + (wh or 0) / 1000
+        return {year: kwh for year, kwh in years.items() if kwh > 0}
+
     def earlier(self) -> list[list[Any]]:
-        """[[year, savings, export, kWh, estimated], ...] entered for the years before the data."""
-        rows = parse_earlier(self.coordinator.config_entry.options.get(CONF_EARLIER))
+        """[[year, savings, export, kWh, estimated], ...] for the years before the data.
+
+        From Enlighten's history when the account is linked, over which
+        lines typed in the options win.
+        """
+        manual = {year: (kwh, euro) for year, kwh, euro in parse_earlier(self.coordinator.config_entry.options.get(CONF_EARLIER))}
+        rows: dict[int, tuple[float, float | None]] = {year: (kwh, None) for year, kwh in self._enlighten_years().items()}
+        rows.update(manual)
         if not rows:
             return []
         total = self.data.get("total") or {}
         recorded = (total.get("savings", 0.0) + total.get("export", 0.0)) / (total["wh"] / 1000) if total.get("wh", 0) > 1000 else 0.0
         return [
             [year, round(euro if euro is not None else kwh * recorded, 2), 0.0, round(kwh, 1), euro is None]
-            for year, kwh, euro in rows
+            for year, (kwh, euro) in sorted(rows.items())
         ]
 
     def since_total(self) -> str | None:
