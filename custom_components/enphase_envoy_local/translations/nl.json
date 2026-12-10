@@ -179,11 +179,13 @@
         "data": {
           "export_mode": "Wat teruglevering waard is",
           "export_fee": "Terugleverkosten (per kWh teruggeleverd)",
-          "investment": "Investering (optioneel, voor de terugverdientijd)"
+          "investment": "Investering (optioneel, voor de terugverdientijd)",
+          "earlier_years": "Eerdere jaren (optioneel)"
         },
         "data_description": {
           "export_mode": "Salderen: teruglevering is de volle stroomprijs waard. Terugleververgoeding: de marktprijs (dynamisch) of de vergoeding die je invulde.",
-          "export_fee": "Wat je leverancier rekent per kWh die je teruglevert. 0 als er geen kosten zijn."
+          "export_fee": "Wat je leverancier rekent per kWh die je teruglevert. 0 als er geen kosten zijn.",
+          "earlier_years": "Eén regel per jaar van vóór Home Assistant gegevens had, bijvoorbeeld '2021: 3900 kWh, 520 euro'. Haal de kWh uit Enlighten. Zonder bedrag in euro's wordt dat geschat met je gemeten gemiddelde. Voor het eerste jaar met gegevens vul je alleen het deel in van vóór de gegevens beginnen."
         }
       }
     }

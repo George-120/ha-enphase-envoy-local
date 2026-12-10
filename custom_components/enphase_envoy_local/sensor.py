@@ -1412,7 +1412,7 @@ class EnvoyEarningsSensor(EnvoyEntity, SensorEntity):
     """Earnings and electricity prices."""
 
     entity_description: EarningsSensorDescription
-    _unrecorded_attributes = frozenset({"prices", "since", "months", "days", "hourly"})
+    _unrecorded_attributes = frozenset({"prices", "since", "months", "days", "hourly", "years_before"})
 
     @property
     def native_value(self) -> Any:
@@ -1428,8 +1428,9 @@ class EnvoyEarningsSensor(EnvoyEntity, SensorEntity):
             return {"prices": e.hourly_prices(), "zone": e.tariff.zone, "error": e.error}
         if key == "earnings_total":
             return {
-                "since": e.data.get("total", {}).get("since"),
+                "since": e.since_total(),
                 "months": e.months(),
+                "years_before": e.earlier(),
                 "investment": e.investment,
             }
         if key == "earnings_month":

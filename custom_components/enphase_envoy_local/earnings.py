@@ -22,6 +22,7 @@ import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import logging
+import re
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
@@ -55,6 +56,7 @@ CONF_VAT = "price_vat"
 CONF_EXPORT_MODE = "export_mode"  # net_metering | dynamic
 CONF_EXPORT_FEE = "export_fee"
 CONF_INVESTMENT = "investment"
+CONF_EARLIER = "earlier_years"  # text, one line per year: "2020: 3900 kWh, 520 euro"
 # Where the price comes from: dynamic (day-ahead) | fixed (own tariff) | entity (a price sensor).
 CONF_PRICE_SOURCE = "price_source"
 CONF_FIXED_PRICE = "fixed_price"  # EUR/kWh all-in
@@ -260,6 +262,38 @@ def price_at(points: list[tuple[datetime, float]], moment: datetime) -> float | 
     return None
 
 
+def parse_earlier(text: str | None) -> list[tuple[int, float, float | None]]:
+    """Years from before Home Assistant had data: (year, kWh, euro or None).
+
+    One line per year, for example "2021: 3900 kWh, 520 euro" or just
+    "2021: 3900" (the euro is then estimated from the recorded average).
+    """
+    rows: dict[int, tuple[float, float | None]] = {}
+    for line in (text or "").splitlines():
+        found = re.match(r"^\s*(\d{4})\s*[:;=\-]?\s*([\d.,]+)\s*(?:kwh)?\s*(?:[;,/]|euro|eur|€)?\s*([\d.,]+)?", line, re.I)
+        if not found:
+            continue
+        def number(raw: str | None) -> float | None:
+            if not raw:
+                return None
+            raw = raw.strip(".,")
+            if "," in raw and "." in raw:
+                raw = raw.replace(".", "").replace(",", ".")
+            elif "," in raw:
+                raw = raw.replace(",", ".")
+            elif raw.count(".") == 1 and len(raw.split(".")[1]) == 3:
+                raw = raw.replace(".", "")  # 3.900 is thousands
+            try:
+                return float(raw)
+            except ValueError:
+                return None
+        year, kwh, euro = int(found.group(1)), number(found.group(2)), number(found.group(3))
+        if kwh is not None and 1990 < year < 2100:
+            rows[year] = (kwh, euro)
+    return [(year, kwh, euro) for year, (kwh, euro) in sorted(rows.items())]
+
+
+
 class Earnings:
     """Keeps what the panels saved and earned, per day, month, year and in total."""
 
@@ -328,6 +362,29 @@ class Earnings:
     def investment(self) -> float | None:
         value = self.coordinator.config_entry.options.get(CONF_INVESTMENT)
         return float(value) if value else None
+
+    def earlier(self) -> list[list[Any]]:
+        """[[year, savings, export, kWh, estimated], ...] entered for the years before the data."""
+        rows = parse_earlier(self.coordinator.config_entry.options.get(CONF_EARLIER))
+        if not rows:
+            return []
+        total = self.data.get("total") or {}
+        recorded = (total.get("savings", 0.0) + total.get("export", 0.0)) / (total["wh"] / 1000) if total.get("wh", 0) > 1000 else 0.0
+        return [
+            [year, round(euro if euro is not None else kwh * recorded, 2), 0.0, round(kwh, 1), euro is None]
+            for year, kwh, euro in rows
+        ]
+
+    def since_total(self) -> str | None:
+        """When the total starts: the first reading, or the first year entered by hand."""
+        since = (self.data.get("total") or {}).get("since")
+        early = self.earlier()
+        if early:
+            first = datetime(early[0][0], 1, 1, tzinfo=UTC)
+            parsed = dt_util.parse_datetime(since) if since else None
+            if parsed is None or first < parsed:
+                return first.isoformat()
+        return since
 
     # ----------------------------------------------------------------- prices
     async def _async_prices(self, start: datetime, end: datetime) -> list[tuple[datetime, float]]:
@@ -403,6 +460,11 @@ class Earnings:
         bucket = self.data.get(name)
         if not bucket:
             return None
+        if name == "total":
+            bucket = dict(bucket)
+            for _year, euro, _export, kwh, _estimated in self.earlier():
+                bucket["savings"] = bucket.get("savings", 0.0) + euro
+                bucket["wh"] = bucket.get("wh", 0.0) + kwh * 1000
         if name != "total" and bucket.get("key") != self._keys(dt_util.utcnow())[name]:
             return self._shape({})
         return self._shape(bucket)
@@ -771,7 +833,7 @@ class Earnings:
         """Years left until the investment is earned back, at the pace so far."""
         investment = self.investment
         total = self.period("total")
-        since = dt_util.parse_datetime(self.data.get("total", {}).get("since", "")) if total else None
+        since = dt_util.parse_datetime(self.since_total() or "") if total else None
         if not investment or not total or not since:
             return None
         days = max(1.0, (dt_util.utcnow() - since).total_seconds() / 86400)

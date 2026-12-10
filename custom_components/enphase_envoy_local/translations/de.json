@@ -179,11 +179,13 @@
         "data": {
           "export_mode": "Was die Einspeisung wert ist",
           "export_fee": "Einspeisekosten (je eingespeister kWh)",
-          "investment": "Investition (optional, für die Amortisationszeit)"
+          "investment": "Investition (optional, für die Amortisationszeit)",
+          "earlier_years": "Frühere Jahre (optional)"
         },
         "data_description": {
           "export_mode": "Saldierung: Einspeisung ist den vollen Strompreis wert. Einspeisevergütung: der Marktpreis (dynamisch) oder die eingegebene Vergütung.",
-          "export_fee": "Was dein Versorger je eingespeister kWh berechnet. 0, wenn es keine Kosten gibt."
+          "export_fee": "Was dein Versorger je eingespeister kWh berechnet. 0, wenn es keine Kosten gibt.",
+          "earlier_years": "Eine Zeile pro Jahr aus der Zeit vor den Home-Assistant-Daten, z. B. '2021: 3900 kWh, 520 euro'. Die kWh stehen in Enlighten. Ohne Euro-Betrag wird er aus deinem gemessenen Durchschnitt geschätzt. Für das erste Jahr mit Daten nur den Teil davor eintragen."
         }
       }
     }

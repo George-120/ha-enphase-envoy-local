@@ -4693,6 +4693,9 @@ class EnphaseEarningsHistoryCard extends EnphaseMoneyCard {
     }
     if (this._tab === "years") {
       const years = {};
+      for (const [yr, s, e, kwh] of this._gState("earnings_total")?.attributes.years_before || []) {
+        years[String(yr)] = { k: String(yr), s, e, kwh, early: true };
+      }
       for (const [k, s, e, kwh] of months) {
         const y = (years[k.slice(0, 4)] = years[k.slice(0, 4)] || { k: k.slice(0, 4), s: 0, e: 0, kwh: 0 });
         y.s += s; y.e += e; y.kwh += kwh;
@@ -4717,17 +4720,19 @@ class EnphaseEarningsHistoryCard extends EnphaseMoneyCard {
     const sig = JSON.stringify([this._tab, this._year, this._sel, rows, this._g("earnings_best_day"), this._g("earnings_average_day")]);
     if (sig === this._sig) return;
     this._sig = sig;
-    const empty = !months.length;
+    const early = this._gState("earnings_total")?.attributes.years_before || [];
+    const empty = !months.length && !early.length;
     q(".msg").hidden = !empty;
     for (const s of [".mhead", ".figs", ".fbars", ".legend", ".frecs"]) q(s).hidden = empty;
     if (empty) return;
     this.shadowRoot.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("on", b.dataset.t === this._tab));
-    const first = Number(months[0][0].slice(0, 4)), last = new Date().getFullYear();
-    this._year = Math.min(last, Math.max(first, this._year));
+    const firstMonth = months.length ? Number(months[0][0].slice(0, 4)) : new Date().getFullYear();
+    const first = early.length ? Math.min(Number(early[0][0]), firstMonth) : firstMonth, last = new Date().getFullYear();
+    this._year = Math.min(last, Math.max(firstMonth, this._year));
     const byYear = this._tab === "months";
     q(".prev").style.visibility = byYear ? "visible" : "hidden";
     q(".next").style.visibility = byYear ? "visible" : "hidden";
-    q(".prev").disabled = this._year <= first;
+    q(".prev").disabled = this._year <= firstMonth;
     q(".next").disabled = this._year >= last;
     const picked = rows.find((r) => r.k === this._sel);
     const shown = picked ? [picked] : rows;

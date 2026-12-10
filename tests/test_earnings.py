@@ -169,3 +169,8 @@ async def test_options_flow_asks_what_belongs_to_the_contract(hass, mock_client,
     # With an investment the payback sensors are there, and the price is the fixed one.
     prices = [s for s in hass.states.async_all("sensor") if s.attributes.get("unit_of_measurement") == "EUR/kWh"]
     assert any(s.state == "0.31" for s in prices)
+
+
+def test_parse_earlier_years():
+    rows = earn.parse_earlier("2020: 3900 kWh, 520 euro\n2021; 4.100,5 ; 610,25\n2022: 3800\nonzin\n")
+    assert rows == [(2020, 3900.0, 520.0), (2021, 4100.5, 610.25), (2022, 3800.0, None)]

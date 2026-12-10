@@ -41,6 +41,7 @@ from .earnings import (
     BIDDING_ZONES,
     CONF_EARNINGS,
     CONF_ENERGY_TAX,
+    CONF_EARLIER,
     CONF_EXPORT_FEE,
     CONF_EXPORT_MODE,
     CONF_EXPORT_PRICE,
@@ -540,6 +541,7 @@ class EnvoyLocalOptionsFlow(OptionsFlow):
         options = dict(self._earnings)
         if user_input is not None:
             options.pop(CONF_INVESTMENT, None)
+            options.pop(CONF_EARLIER, None)
             options.update({k: v for k, v in user_input.items() if v not in (None, "")})
             return self.async_create_entry(data=options)
         zone = options.get(CONF_ZONE) or default_zone(self.hass)
@@ -550,6 +552,9 @@ class EnvoyLocalOptionsFlow(OptionsFlow):
             ),
             vol.Required(CONF_EXPORT_FEE, default=options.get(CONF_EXPORT_FEE, 0.0)): _money("any", "EUR/kWh"),
             vol.Optional(CONF_INVESTMENT, description={"suggested_value": options.get(CONF_INVESTMENT)}): _money(1, "EUR", 1_000_000),
+            vol.Optional(CONF_EARLIER, description={"suggested_value": options.get(CONF_EARLIER)}): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.TEXT, multiline=True)
+            ),
         }
         return self.async_show_form(step_id="earnings_common", data_schema=vol.Schema(schema))
 

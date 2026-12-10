@@ -179,11 +179,13 @@
         "data": {
           "export_mode": "What export is worth",
           "export_fee": "Export fee (per kWh exported)",
-          "investment": "Investment (optional, for the payback time)"
+          "investment": "Investment (optional, for the payback time)",
+          "earlier_years": "Earlier years (optional)"
         },
         "data_description": {
           "export_mode": "Net metering: export is worth the full electricity price. Feed-in tariff: the market price (dynamic) or the feed-in tariff you entered.",
-          "export_fee": "What your supplier charges per kWh you export. 0 if there is no such fee."
+          "export_fee": "What your supplier charges per kWh you export. 0 if there is no such fee.",
+          "earlier_years": "One line per year from before Home Assistant had data, for example '2021: 3900 kWh, 520 euro'. Take the kWh from Enlighten. Without the euro amount it is estimated from your recorded average. For the first year with data, enter only the part before the data starts."
         }
       }
     }
