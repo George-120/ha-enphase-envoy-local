@@ -71,7 +71,11 @@ from .api import (
 )
 from .const import (
     CONF_FIRMWARE,
+    CONF_ALERT_CLOUD,
+    CONF_ALERT_NO_OUTPUT,
+    CONF_ALERT_UNDERPERFORM,
     CONF_FORECAST,
+    CONF_FORECAST_FREEZE,
     CONF_EXT_GRID_EXPORT,
     CONF_EXT_GRID_IMPORT,
     CONF_EXT_GRID_INVERT,
@@ -431,6 +435,22 @@ class EnvoyLocalOptionsFlow(OptionsFlow):
                     vol.Required(
                         CONF_FORECAST,
                         default=options.get(CONF_FORECAST, True),
+                    ): BooleanSelector(),
+                    vol.Required(
+                        CONF_ALERT_NO_OUTPUT,
+                        default=options.get(CONF_ALERT_NO_OUTPUT, True),
+                    ): BooleanSelector(),
+                    vol.Required(
+                        CONF_ALERT_UNDERPERFORM,
+                        default=options.get(CONF_ALERT_UNDERPERFORM, True),
+                    ): BooleanSelector(),
+                    vol.Required(
+                        CONF_ALERT_CLOUD,
+                        default=options.get(CONF_ALERT_CLOUD, True),
+                    ): BooleanSelector(),
+                    vol.Required(
+                        CONF_FORECAST_FREEZE,
+                        default=options.get(CONF_FORECAST_FREEZE, False),
                     ): BooleanSelector(),
                     vol.Required(
                         CONF_UNDERPERFORM_THRESHOLD,

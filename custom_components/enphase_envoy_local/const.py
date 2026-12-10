@@ -39,6 +39,10 @@ CONF_EXT_GRID_IMPORT: Final = "ext_grid_import"
 CONF_EXT_GRID_EXPORT: Final = "ext_grid_export"
 CONF_EXT_GRID_PHASES: Final = ("ext_grid_power_l1", "ext_grid_power_l2", "ext_grid_power_l3")
 CONF_LIVE_ESTIMATE: Final = "live_estimate"  # live power per panel from the production meter
+CONF_ALERT_NO_OUTPUT: Final = "alert_no_output"
+CONF_ALERT_UNDERPERFORM: Final = "alert_underperform"
+CONF_ALERT_CLOUD: Final = "alert_cloud_offline"
+CONF_FORECAST_FREEZE: Final = "forecast_freeze"  # keep today's forecast fixed after 06:00
 CONF_FORECAST: Final = "forecast"  # calibrated solar forecast via Open-Meteo
 FORECAST_INTERVAL: Final = timedelta(minutes=30)
 DEFAULT_UNDERPERFORM_THRESHOLD: Final = 90  # % of the median of the same roof surface

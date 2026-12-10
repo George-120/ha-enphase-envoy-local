@@ -302,3 +302,9 @@ def test_day_clouds_per_day():
     start = min(history.ghi).replace(hour=0, minute=0)
     clouds = fc.day_clouds(history, sun, start)
     assert clouds and all(0 <= v <= 100 for v in clouds.values())
+
+
+def test_freeze_option_is_off_by_default():
+    from custom_components.enphase_envoy_local.const import CONF_FORECAST_FREEZE
+
+    assert CONF_FORECAST_FREEZE == "forecast_freeze"

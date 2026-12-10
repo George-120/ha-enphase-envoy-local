@@ -46,7 +46,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_SERIAL, DOMAIN
+from .const import CONF_FORECAST_FREEZE, CONF_SERIAL, DOMAIN
 
 if TYPE_CHECKING:
     from .coordinator import EnvoyCoordinator
@@ -98,6 +98,7 @@ RECENT_MIN_DAYS = 12
 RECENT_LIMITS = (0.7, 1.4)
 TEMP_COEFF = -0.0037  # per °C cell temperature above 25 °C (crystalline silicon)
 CELL_HEATING = 0.032  # °C per W/m² in still air (open rack ~0.03)
+FREEZE_HOUR = 6  # option: from this local hour on, today's forecast no longer changes
 INTRADAY_HOURS = 2.0  # how long the measured deviation of the last hour keeps counting
 INTRADAY_WEIGHT = 0.6  # backtested: next hour 16.1 % -> 14.4 % error
 OFF_RATIO = 0.03  # under a bright sky less than this share of clear-sky output = switched off
@@ -894,6 +895,14 @@ class SolarForecast:
         # out: [[date, forecast kWh, produced kWh], ...].
         self._issued: dict[str, float] = {}
         self.log: list[list[Any]] = []
+        # Today's hourly forecast as it stood at FREEZE_HOUR (option "freeze").
+        self._frozen: dict[str, Any] = {}
+
+    @property
+    def freeze(self) -> bool:
+        entry = getattr(self.coordinator, "config_entry", None)
+        options = getattr(entry, "options", None) or {}
+        return bool(options.get(CONF_FORECAST_FREEZE, False))
 
     def _stored(self) -> dict[str, Any]:
         return {
@@ -903,6 +912,7 @@ class SolarForecast:
             "model": MODEL,
             "issued": self._issued,
             "log": self.log,
+            "frozen": self._frozen,
         }
 
     async def async_update(self, *_: Any) -> None:
@@ -921,6 +931,7 @@ class SolarForecast:
             self._blend = stored.get("blend") or None
             self._issued = stored.get("issued") or {}
             self.log = stored.get("log") or []
+            self._frozen = stored.get("frozen") or {}
             at = stored.get("learned_at")
             self._learned_at = dt_util.parse_datetime(at) if at else None
             if stored.get("model") != MODEL:
@@ -1274,12 +1285,30 @@ class SolarForecast:
             begin = start + timedelta(days=offset)
             return round(sum(v for t, v in hourly.items() if begin < t <= begin + timedelta(days=1)) / 1000, 2)
 
+        end_today = start + timedelta(days=1)
+        frozen_now = False
+        if self.freeze:
+            local = dt_util.as_local(now)
+            today_key = local.date().isoformat()
+            if local.hour >= FREEZE_HOUR:
+                if self._frozen.get("date") != today_key:
+                    self._frozen = {
+                        "date": today_key,
+                        "hourly": {
+                            t.isoformat(): round(v, 1) for t, v in hourly.items() if start < t <= end_today
+                        },
+                    }
+                for key, value in self._frozen["hourly"].items():
+                    moment = dt_util.parse_datetime(key)
+                    if moment is not None:
+                        hourly[moment] = value
+                frozen_now = True
         so_far = energy_between(hourly, start, now)
         # The last hour tells how the weather really turned out: the next hours
         # of today follow that deviation, fading out quickly (clouds move on).
         produced = getattr(self.coordinator.data, "production_today", None)
         intraday = None
-        if produced is not None:
+        if produced is not None and not frozen_now:
             self._samples = [
                 (t, v) for t, v in self._samples if now - t <= timedelta(hours=2) and v <= produced
             ]
@@ -1294,7 +1323,6 @@ class SolarForecast:
                 if expected >= 100 * hours:
                     intraday = min(2.5, max(0.4, (produced - before) / expected))
                     weight = INTRADAY_WEIGHT * min(1.0, expected / hours / 300)
-                    end_today = start + timedelta(days=1)
                     for moment in list(hourly):
                         if now < moment <= end_today:
                             ahead = max(0.0, (moment - timedelta(minutes=30) - now) / timedelta(hours=1))

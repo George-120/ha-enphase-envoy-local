@@ -96,6 +96,10 @@
           "inverter_sensors": "Sensoren per micro-omvormer",
           "underperform_threshold": "Melding onderprestatie onder",
           "forecast": "Opbrengstverwachting (Open-Meteo)",
+          "forecast_freeze": "Verwachting vastzetten na 06:00",
+          "alert_no_output": "Melding: paneel levert niets",
+          "alert_underperform": "Melding: paneel presteert onder",
+          "alert_cloud_offline": "Melding: gateway offline in de cloud",
           "live_estimate": "Live schatting per paneel"
         },
         "data_description": {
@@ -103,6 +107,10 @@
           "inverter_sensors": "Micro-omvormers melden zich ongeveer elke 5 minuten.",
           "underperform_threshold": "Een paneel krijgt een melding als het minder oplevert dan dit percentage van wat de goede panelen op hetzelfde dakvlak opleveren (100 % = net zo goed als de beste).",
           "forecast": "Verwachte opbrengst per dakvlak op basis van de weersverwachting van Open-Meteo (gratis, zonder account; de locatie van Home Assistant wordt meegestuurd). Wordt automatisch gekalibreerd op wat je panelen echt opleveren.",
+          "alert_no_output": "Reparatiemelding als een micro-omvormer lange tijd bij daglicht niets levert (kapot paneel, uitgeslagen groep, kabel). Verdwijnt vanzelf als hij weer levert.",
+          "alert_underperform": "Reparatiemelding als een paneel duidelijk minder levert dan de goede panelen op hetzelfde dakvlak (schaduw, vuil, defect). Gebruikt de drempel hieronder.",
+          "alert_cloud_offline": "Reparatiemelding als de gateway lange tijd geen verbinding met de Enphase-cloud heeft. Lokaal blijft alles werken; alleen de Enphase-app en Enlighten merken het.",
+          "forecast_freeze": "De verwachting van vandaag blijft staan zoals die om 06:00 was (geen weerupdates of live bijsturing overdag). Morgen blijft wel bijwerken.",
           "live_estimate": "Micro-omvormers melden zich ongeveer elke 15 minuten. Met deze optie krijgt elk paneel ook een live waarde: zijn aandeel in de laatste meldingen maal wat de productiemeter nu meet (elke 10 s)."
         }
       },

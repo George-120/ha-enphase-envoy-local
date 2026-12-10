@@ -32,6 +32,9 @@ from .api import (
 from .health import AlertTracker, apply_health
 from .const import (
     CLOUD_OFFLINE_ALERT,
+    CONF_ALERT_CLOUD,
+    CONF_ALERT_NO_OUTPUT,
+    CONF_ALERT_UNDERPERFORM,
     CONF_UNDERPERFORM_THRESHOLD,
     DEFAULT_UNDERPERFORM_THRESHOLD,
     NO_OUTPUT_ALERT,
@@ -404,14 +407,15 @@ class EnvoyCoordinator(DataUpdateCoordinator[EnvoyData]):
         """Raise or clear repair issues (Settings > Repairs) for lasting problems."""
         now = dt_util.utcnow()
         wanted: dict[str, tuple[str, dict[str, str]]] = {}
+        options = self.config_entry.options
         for serial, inv in data.inverters.items():
             where = inv.array or (inv.phase or "")
-            if self._alerts.lasting(f"no_output_{serial}", bool(inv.no_output), now, NO_OUTPUT_ALERT):
+            if options.get(CONF_ALERT_NO_OUTPUT, True) and self._alerts.lasting(f"no_output_{serial}", bool(inv.no_output), now, NO_OUTPUT_ALERT):
                 wanted[f"no_output_{serial}"] = (
                     "inverter_no_output",
                     {"serial": serial, "where": where},
                 )
-            if inv.underperforming:
+            if options.get(CONF_ALERT_UNDERPERFORM, True) and inv.underperforming:
                 wanted[f"underperforming_{serial}"] = (
                     "inverter_underperforming",
                     {
@@ -420,7 +424,7 @@ class EnvoyCoordinator(DataUpdateCoordinator[EnvoyData]):
                         "performance": f"{inv.performance_week or inv.performance or 0:.0f}",
                     },
                 )
-        if data.network and self._alerts.lasting(
+        if options.get(CONF_ALERT_CLOUD, True) and data.network and self._alerts.lasting(
             "cloud", data.network.cloud_connected is False, now, CLOUD_OFFLINE_ALERT
         ):
             wanted["cloud_offline"] = ("cloud_offline", {"serial": self.client.serial or ""})

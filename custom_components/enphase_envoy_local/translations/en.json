@@ -96,6 +96,10 @@
           "inverter_sensors": "Sensors per microinverter",
           "underperform_threshold": "Underperformance alert below",
           "forecast": "Solar forecast (Open-Meteo)",
+          "forecast_freeze": "Forecast fixed after 06:00",
+          "alert_no_output": "Alert: panel produces nothing",
+          "alert_underperform": "Alert: panel underperforms",
+          "alert_cloud_offline": "Alert: gateway offline in the cloud",
           "live_estimate": "Live estimate per panel"
         },
         "data_description": {
@@ -103,6 +107,10 @@
           "inverter_sensors": "Microinverters report about every 5 minutes.",
           "underperform_threshold": "A panel is flagged when it produces less than this percentage of what the good panels on the same roof surface produce (100 % = as good as the best panels).",
           "forecast": "Expected production per roof surface from the Open-Meteo weather forecast (free, no account; the Home Assistant location is sent). Calibrated automatically on what your panels really produce.",
+          "alert_no_output": "Repair notice when a microinverter has produced nothing for a long time in daylight (broken panel, tripped breaker, cable). Cleared on its own when it produces again.",
+          "alert_underperform": "Repair notice when a panel produces clearly less than the good panels on the same roof surface (shade, dirt, defect). Uses the threshold below.",
+          "alert_cloud_offline": "Repair notice when the gateway has had no connection to the Enphase cloud for a long time. Local readings keep working; only the Enphase app and Enlighten are affected.",
+          "forecast_freeze": "Today's forecast stays as it was at 06:00 (no weather updates or live correction during the day). Tomorrow keeps updating.",
           "live_estimate": "Microinverters report about every 15 minutes. With this on, every panel also gets a live value: its share of the last reports times what the production meter measures now (every 10 s)."
         }
       },
