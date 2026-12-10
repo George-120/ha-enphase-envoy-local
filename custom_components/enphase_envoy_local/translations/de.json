@@ -119,7 +119,8 @@
         "menu_options": {
           "general": "Allgemein",
           "meters": "Eigene Zähler (Shelly, P1…)",
-          "earnings": "Ertrag in Euro"
+          "earnings": "Ertrag in Euro",
+          "enlighten": "Enlighten-Konto (anmelden)"
         }
       },
       "earnings": {
@@ -187,7 +188,27 @@
           "export_fee": "Was dein Versorger je eingespeister kWh berechnet. 0, wenn es keine Kosten gibt.",
           "earlier_years": "Eine Zeile pro Jahr aus der Zeit vor den Home-Assistant-Daten, z. B. '2021: 3900 kWh, 520 euro'. Die kWh stehen in Enlighten. Ohne Euro-Betrag wird er aus deinem gemessenen Durchschnitt geschätzt. Für das erste Jahr mit Daten nur den Teil davor eintragen."
         }
+      },
+      "enlighten": {
+        "title": "Enlighten-Konto (anmelden)",
+        "description": "Melde dich einmal mit deiner Enphase-E-Mail und deinem Passwort an. Die Integration holt dann selbst das Modullayout, erneuert das Token und ergänzt deinen Produktionsverlauf aus der Zeit vor Home Assistant. Preise und andere Einstellungen bleiben unverändert.",
+        "data": {
+          "username": "Enlighten-E-Mail",
+          "password": "Enlighten-Passwort"
+        }
       }
+    },
+    "error": {
+      "cannot_connect": "Das Gateway ist unter dieser Adresse nicht erreichbar.",
+      "not_an_envoy": "Unter dieser Adresse antwortet kein Enphase IQ Gateway.",
+      "no_credentials": "Gib eine E-Mail-Adresse und ein Passwort oder ein Token ein.",
+      "invalid_auth": "Enlighten hat die E-Mail-Adresse oder das Passwort abgelehnt.",
+      "mfa_enabled": "Dieses Enlighten-Konto verwendet die Zwei-Faktor-Authentifizierung. Füge stattdessen ein Token ein.",
+      "not_owner": "Enphase hat für dieses Gateway kein Token ausgestellt. Ist es mit diesem Enlighten-Konto verknüpft?",
+      "enlighten_unavailable": "Enlighten ist gerade nicht erreichbar. Versuche es später erneut oder füge ein Token ein.",
+      "invalid_token": "Dies ist kein gültiges Token.",
+      "token_rejected": "Das Gateway hat das Token abgelehnt.",
+      "unknown": "Unerwarteter Fehler, siehe Protokoll."
     }
   },
   "entity": {

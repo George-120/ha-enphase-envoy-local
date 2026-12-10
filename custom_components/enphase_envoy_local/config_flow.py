@@ -397,7 +397,7 @@ class EnvoyLocalOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Menu: general settings or own meters."""
-        return self.async_show_menu(step_id="init", menu_options=["general", "meters", "earnings"])
+        return self.async_show_menu(step_id="init", menu_options=["general", "meters", "earnings", "enlighten"])
 
     async def async_step_general(
         self, user_input: dict[str, Any] | None = None
@@ -509,6 +509,34 @@ class EnvoyLocalOptionsFlow(OptionsFlow):
         for key in CONF_EXT_GRID_PHASES:
             schema[opt(key)] = power
         return self.async_show_form(step_id="meters", data_schema=vol.Schema(schema))
+
+    async def async_step_enlighten(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Log in to Enlighten: panel layout, token renewal and the history before Home Assistant."""
+        entry = self.config_entry
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            data = entry.data
+            auth, errors = await _validate_auth(
+                self.hass, data[CONF_HOST], data.get(CONF_SERIAL), data.get(CONF_FIRMWARE),
+                {
+                    CONF_USERNAME: user_input.get(CONF_USERNAME),
+                    CONF_PASSWORD: user_input.get(CONF_PASSWORD),
+                },
+            )
+            if not errors:
+                self.hass.config_entries.async_update_entry(entry, data={**data, **auth})
+                self.hass.config_entries.async_schedule_reload(entry.entry_id)
+                return self.async_create_entry(data=dict(entry.options))
+        return self.async_show_form(
+            step_id="enlighten",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema({vol.Required(CONF_USERNAME): EMAIL, vol.Required(CONF_PASSWORD): PASSWORD}),
+                {CONF_USERNAME: (user_input or {}).get(CONF_USERNAME) or entry.data.get(CONF_USERNAME)},
+            ),
+            errors=errors,
+        )
 
     async def async_step_earnings(
         self, user_input: dict[str, Any] | None = None

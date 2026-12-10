@@ -119,7 +119,8 @@
         "menu_options": {
           "general": "Algemeen",
           "meters": "Eigen meters (Shelly, P1…)",
-          "earnings": "Opbrengst in euro's"
+          "earnings": "Opbrengst in euro's",
+          "enlighten": "Enlighten-account (inloggen)"
         }
       },
       "earnings": {
@@ -187,7 +188,27 @@
           "export_fee": "Wat je leverancier rekent per kWh die je teruglevert. 0 als er geen kosten zijn.",
           "earlier_years": "Eén regel per jaar van vóór Home Assistant gegevens had, bijvoorbeeld '2021: 3900 kWh, 520 euro'. Haal de kWh uit Enlighten. Zonder bedrag in euro's wordt dat geschat met je gemeten gemiddelde. Voor het eerste jaar met gegevens vul je alleen het deel in van vóór de gegevens beginnen."
         }
+      },
+      "enlighten": {
+        "title": "Enlighten-account (inloggen)",
+        "description": "Log één keer in met je Enphase e-mail en wachtwoord. De integratie haalt dan zelf de paneelindeling op, vernieuwt de token vanzelf en voegt je productiegeschiedenis van vóór Home Assistant toe. Prijzen en andere instellingen blijven zoals ze zijn.",
+        "data": {
+          "username": "Enlighten e-mail",
+          "password": "Enlighten wachtwoord"
+        }
       }
+    },
+    "error": {
+      "cannot_connect": "De gateway is niet bereikbaar op dit adres.",
+      "not_an_envoy": "Dit adres reageert niet als een Enphase IQ Gateway.",
+      "no_credentials": "Vul een e-mailadres en wachtwoord in, of een token.",
+      "invalid_auth": "Enlighten weigert het e-mailadres of wachtwoord.",
+      "mfa_enabled": "Dit Enlighten-account gebruikt tweestapsverificatie. Plak in plaats daarvan een token.",
+      "not_owner": "Enphase geeft geen token voor deze gateway. Is hij gekoppeld aan dit Enlighten-account?",
+      "enlighten_unavailable": "Enlighten is nu niet bereikbaar. Probeer het later opnieuw of plak een token.",
+      "invalid_token": "Dit is geen geldig token.",
+      "token_rejected": "De gateway weigert het token.",
+      "unknown": "Onverwachte fout, zie het logboek."
     }
   },
   "entity": {

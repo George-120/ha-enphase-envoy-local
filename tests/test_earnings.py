@@ -191,3 +191,31 @@ def test_years_before_the_data_come_from_enlighten():
     assert rows[0][0] == 2022 and rows[0][3] == 5.0 and rows[0][4] is True
     e.coordinator.config_entry.options = {earn.CONF_EARLIER: "2022: 7000 kWh, 900 euro"}
     assert e.earlier()[0] == [2022, 900.0, 0.0, 7000.0, False]
+
+
+async def test_options_flow_enlighten_login_leaves_prices_alone(hass, mock_client, token):
+    from unittest.mock import patch
+
+    from custom_components.enphase_envoy_local import config_flow as cf
+
+    from .test_sensor import _entry
+
+    entry = _entry(token)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    hass.config_entries.async_update_entry(entry, options={**entry.options, earn.CONF_PRICE_SOURCE: "entity", earn.CONF_PRICE_ENTITY: "sensor.x"})
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert "enlighten" in result["menu_options"]
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "enlighten"})
+    assert result["step_id"] == "enlighten"
+    with patch.object(cf, "_validate_auth", return_value=({"username": "me@example.com", "password": "pw"}, {})), patch.object(
+        hass.config_entries, "async_schedule_reload"
+    ):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"username": "me@example.com", "password": "pw"}
+        )
+    assert result["type"] == "create_entry"
+    assert entry.options[earn.CONF_PRICE_SOURCE] == "entity"
+    assert entry.options[earn.CONF_PRICE_ENTITY] == "sensor.x"
+    assert entry.data["username"] == "me@example.com"

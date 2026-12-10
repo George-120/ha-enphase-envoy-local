@@ -119,7 +119,8 @@
         "menu_options": {
           "general": "General",
           "meters": "Own meters (Shelly, P1…)",
-          "earnings": "Earnings in euro"
+          "earnings": "Earnings in euro",
+          "enlighten": "Enlighten account (log in)"
         }
       },
       "earnings": {
@@ -187,7 +188,27 @@
           "export_fee": "What your supplier charges per kWh you export. 0 if there is no such fee.",
           "earlier_years": "One line per year from before Home Assistant had data, for example '2021: 3900 kWh, 520 euro'. Take the kWh from Enlighten. Without the euro amount it is estimated from your recorded average. For the first year with data, enter only the part before the data starts."
         }
+      },
+      "enlighten": {
+        "title": "Enlighten account (log in)",
+        "description": "Log in once with your Enphase e-mail and password. The integration then fetches the panel layout, renews the token by itself and adds your production history from before Home Assistant. Prices and other settings stay as they are.",
+        "data": {
+          "username": "Enlighten e-mail",
+          "password": "Enlighten password"
+        }
       }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the gateway on this address.",
+      "not_an_envoy": "This address does not answer like an Enphase IQ Gateway.",
+      "no_credentials": "Enter an e-mail and password, or a token.",
+      "invalid_auth": "Enlighten rejected the e-mail or password.",
+      "mfa_enabled": "This Enlighten account uses two-factor authentication. Paste a token instead.",
+      "not_owner": "Enphase issued no token for this gateway. Is it linked to this Enlighten account?",
+      "enlighten_unavailable": "Enlighten is not reachable right now. Try again later or paste a token.",
+      "invalid_token": "This is not a valid token.",
+      "token_rejected": "The gateway rejected the token.",
+      "unknown": "Unexpected error, see the log."
     }
   },
   "entity": {
