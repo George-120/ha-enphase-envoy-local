@@ -46,5 +46,6 @@ CONF_FORECAST_FREEZE: Final = "forecast_freeze"  # keep today's forecast fixed a
 CONF_FORECAST: Final = "forecast"  # calibrated solar forecast via Open-Meteo
 FORECAST_INTERVAL: Final = timedelta(minutes=30)
 DEFAULT_UNDERPERFORM_THRESHOLD: Final = 90  # % of the median of the same roof surface
-NO_OUTPUT_ALERT: Final = timedelta(minutes=30)
+NO_OUTPUT_ALERT: Final = timedelta(hours=1)  # microinverters report about every 15 minutes
+UNDERPERFORM_ALERT: Final = timedelta(hours=3)  # one odd reading must never raise an alert
 CLOUD_OFFLINE_ALERT: Final = timedelta(hours=6)

@@ -38,6 +38,7 @@ from .const import (
     CONF_UNDERPERFORM_THRESHOLD,
     DEFAULT_UNDERPERFORM_THRESHOLD,
     NO_OUTPUT_ALERT,
+    UNDERPERFORM_ALERT,
     CONF_FIRMWARE,
     CONF_INVERTER_SENSORS,
     CONF_EXT_GRID_EXPORT,
@@ -415,7 +416,9 @@ class EnvoyCoordinator(DataUpdateCoordinator[EnvoyData]):
                     "inverter_no_output",
                     {"serial": serial, "where": where},
                 )
-            if options.get(CONF_ALERT_UNDERPERFORM, True) and inv.underperforming:
+            if options.get(CONF_ALERT_UNDERPERFORM, True) and self._alerts.lasting(
+                f"underperforming_{serial}", bool(inv.underperforming), now, UNDERPERFORM_ALERT
+            ):
                 wanted[f"underperforming_{serial}"] = (
                     "inverter_underperforming",
                     {

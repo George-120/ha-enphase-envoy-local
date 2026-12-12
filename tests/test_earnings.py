@@ -57,7 +57,7 @@ def _earnings(hass, tariff=NL, investment=None, forecast=None, data=None):
 async def test_periods_history_and_records(hass):
     await hass.config.async_set_time_zone("Europe/Amsterdam")
     now = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
-    with patch.object(dt_util, "utcnow", return_value=now):
+    with patch.object(dt_util, "utcnow", return_value=now), patch.object(dt_util, "now", return_value=dt_util.as_local(now)):
         e = _earnings(hass, investment=1000)
         for days_ago, wh in ((400, 30000), (45, 5000), (20, 9000), (1, 4000), (0, 2000)):
             e._add(now - timedelta(days=days_ago), NL.value(0.08, wh, wh / 2, 1000))
