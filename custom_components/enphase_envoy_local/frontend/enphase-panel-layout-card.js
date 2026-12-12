@@ -2368,6 +2368,7 @@ class EnphaseForecastCard extends HTMLElement {
       this._loadActual();
     }
     const now = Date.now();
+    if (this._actualIds && (!this._fineAt || now - this._fineAt > 60000)) this._loadFine();
     if (!this._lastPaint || now - this._lastPaint > 30000) this._paint();
   }
 
@@ -2489,6 +2490,58 @@ class EnphaseForecastCard extends HTMLElement {
       this._actual = {};
     }
     this._paint();
+    this._loadFine();
+  }
+
+  async _loadFine() {
+    // Exact production per minute from the recorder (state history), not the hourly statistics.
+    const id = this._actualIds?.[0];
+    if (!id || this._fineBusy) return;
+    this._fineBusy = true;
+    this._fineAt = Date.now();
+    try {
+      const start = this._dayStart(-1), end = Date.now();
+      const res = await this._hass.callWS({
+        type: "history/history_during_period",
+        start_time: new Date(start).toISOString(),
+        end_time: new Date(end).toISOString(),
+        entity_ids: [id],
+        minimal_response: true,
+        no_attributes: true,
+        significant_changes_only: false,
+      });
+      const toMs = (e) => {
+        const v = e.lu ?? e.last_updated ?? e.lc ?? e.last_changed;
+        return typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : Date.parse(v);
+      };
+      const ev = (res[id] || [])
+        .map((e) => [toMs(e), parseFloat(e.s ?? e.state)])
+        .filter(([t]) => Number.isFinite(t))
+        .map(([t, v]) => [Math.max(t, start), Number.isFinite(v) ? v : 0])
+        .sort((a, b) => a[0] - b[0]);
+      if (!ev.length) { this._fine = null; return; }
+      // Time-weighted mean per whole minute (the value holds until the next change).
+      const bins = [];
+      let i = 0, cur = 0;
+      for (let t = Math.ceil(start / 60000) * 60000; t < end; t += 60000) {
+        let acc = 0, pos = t;
+        while (i < ev.length && ev[i][0] <= t + 60000) {
+          const at = Math.max(ev[i][0], t);
+          acc += cur * (at - pos);
+          pos = at;
+          cur = ev[i][1];
+          i++;
+        }
+        acc += cur * (t + 60000 - pos);
+        bins.push([t + 60000, acc / 60000]); // keyed by minute end
+      }
+      this._fine = bins;
+    } catch (err) {
+      this._fine = null;
+    } finally {
+      this._fineBusy = false;
+    }
+    this._paint();
   }
 
   _paint() {
@@ -2531,8 +2584,11 @@ class EnphaseForecastCard extends HTMLElement {
     const from = this._dayStart(this._day), to = from + 86400000;
     const expDay = hourly.filter(([t]) => t > from && t <= to);
     const actDay = actualRows.filter(([t]) => t > from && t <= Math.min(to, curEnd)).sort((a, b) => a[0] - b[0]);
+    // Per-minute production when the recorder has it for this day; the hourly statistics are the fallback.
+    const fineDay = (this._fine || []).filter(([t]) => t > from && t <= to);
+    const useFine = fineDay.length > 30;
     const expKwh = sum(from, to, hourly);
-    const actKwh = sum(from, to, actualRows);
+    const actKwh = useFine ? fineDay.reduce((w, [, v]) => w + v / 60, 0) / 1000 : sum(from, to, actualRows);
     q(".exp").textContent = expKwh.toFixed(1);
     const past = this._day <= 0;
     q(".act-fig").style.display = past ? "" : "none";
@@ -2557,20 +2613,24 @@ class EnphaseForecastCard extends HTMLElement {
     const sunny = expDay.filter(([, v]) => v > 20).map(([t]) => t).concat(actDay.filter(([, v]) => v > 20).map(([t]) => t));
     const x0 = sunny.length ? Math.min(...sunny) - 2 * 3600000 : from + 6 * 3600000;
     const x1 = sunny.length ? Math.max(...sunny) + 3600000 : from + 20 * 3600000;
-    const peak = Math.max(50, ...expDay.map(([, v]) => v), ...actDay.map(([, v]) => v)) * 1.12;
+    const actLine = useFine ? fineDay : actDay;
+    const peak = Math.max(50, ...expDay.map(([, v]) => v), ...actLine.map(([, v]) => v)) * 1.12;
     const X = (t) => ((t - x0) / (x1 - x0)) * 1000;
     const Y = (v) => 200 - (v / peak) * 190;
     const mid = (t) => t - 1800000;
-    const path = (rows) =>
-      rows.map(([t, v], i) => `${i ? "L" : "M"}${X(mid(t)).toFixed(1)},${Y(v).toFixed(1)}`).join("");
-    const area = (rows) =>
-      rows.length ? `${path(rows)}L${X(mid(rows[rows.length - 1][0])).toFixed(1)},200L${X(mid(rows[0][0])).toFixed(1)},200Z` : "";
-    const smoothRows = (rows) => rows.filter(([t]) => mid(t) >= x0 - 3600000 && mid(t) <= x1 + 3600000);
-    const e = smoothRows(expDay), a = smoothRows(actDay);
+    const midF = (t) => t - 30000; // minute rows: plot at the middle of the minute
+    const path = (rows, m = mid) =>
+      rows.map(([t, v], i) => `${i ? "L" : "M"}${X(m(t)).toFixed(1)},${Y(v).toFixed(1)}`).join("");
+    const area = (rows, m = mid) =>
+      rows.length ? `${path(rows, m)}L${X(m(rows[rows.length - 1][0])).toFixed(1)},200L${X(m(rows[0][0])).toFixed(1)},200Z` : "";
+    const smoothRows = (rows, m = mid) => rows.filter(([t]) => m(t) >= x0 - 3600000 && m(t) <= x1 + 3600000);
+    const e = smoothRows(expDay);
+    const am = useFine ? midF : mid;
+    const a = smoothRows(actLine, am);
     q(".exp-line").setAttribute("d", path(e));
     q(".exp-area").setAttribute("d", area(e));
-    q(".act-line").setAttribute("d", past ? path(a) : "");
-    q(".act-area").setAttribute("d", past ? area(a) : "");
+    q(".act-line").setAttribute("d", past ? path(a, am) : "");
+    q(".act-area").setAttribute("d", past ? area(a, am) : "");
     const nowLine = q(".now");
     const nx = this._day === 0 ? X(now) : -10;
     nowLine.setAttribute("x1", nx);
@@ -2591,7 +2651,7 @@ class EnphaseForecastCard extends HTMLElement {
     for (let i = 1; i <= 3; i++) grid.push(`<line class="h" x1="0" x2="1000" y1="${(200 - i * 50).toFixed(0)}" y2="${(200 - i * 50).toFixed(0)}"/>`);
     q(".grid").innerHTML = grid.join("");
     q(".xlabels").innerHTML = labels.join("");
-    this._view = { x0, x1, expDay, actDay, past };
+    this._view = { x0, x1, expDay, actDay, past, fineDay: useFine ? fineDay : null };
 
     const cal = this._fc?.attributes.calibration || {};
     const n = Math.min(...Object.values(cal).map((c) => c.calibration_days ?? 0));
@@ -2618,19 +2678,21 @@ class EnphaseForecastCard extends HTMLElement {
     line.style.display = "";
     const box = q(".chart svg").getBoundingClientRect();
     const f = (e.clientX - box.left) / box.width;
-    const { x0, x1, expDay, actDay, past } = this._view;
+    const { x0, x1, expDay, actDay, past, fineDay } = this._view;
     const t = x0 + f * (x1 - x0);
     const end = Math.ceil(t / 3600000) * 3600000;
     const exp = expDay.find(([h]) => h === end)?.[1];
-    const act = actDay.find(([h]) => h === end)?.[1];
+    const minEnd = Math.ceil(t / 60000) * 60000;
+    const fineAct = fineDay ? fineDay.find(([m]) => m === minEnd)?.[1] : undefined;
+    const act = fineAct != null ? fineAct : actDay.find(([h]) => h === end)?.[1];
     if (exp == null && act == null) return this._hover(null);
     const x = f * 1000;
     line.setAttribute("x1", x);
     line.setAttribute("x2", x);
     const fmt = (d) => d.toLocaleTimeString(this._locale(), { hour: "2-digit", minute: "2-digit" });
-    tip.innerHTML = `<b>${fmt(new Date(end - 3600000))}–${fmt(new Date(end))}</b>
+    tip.innerHTML = `<b>${fmt(new Date(fineAct != null ? minEnd : end - 3600000))}${fineAct != null ? "" : "–" + fmt(new Date(end))}</b>
       <span><i class="lg-exp"></i>${esc(this._t("expected"))} ${exp == null ? "–" : Math.round(exp) + " Wh"}</span>
-      ${past ? `<span><i class="lg-act"></i>${esc(this._t("actual"))} ${act == null ? "–" : Math.round(act) + " Wh"}</span>` : ""}`;
+      ${past ? `<span><i class="lg-act"></i>${esc(this._t("actual"))} ${act == null ? "–" : Math.round(act) + (fineAct != null ? " W" : " Wh")}</span>` : ""}`;
     tip.hidden = false;
     tip.style.left = `${Math.min(Math.max(f * 100, 12), 88)}%`;
   }
