@@ -4559,6 +4559,211 @@ class EnphaseEarningsCard extends EnphaseBaseCard {
   }
 }
 
+/* ===================================================================
+ * Victron battery earnings card: what the home battery earned, from the
+ * hourly (and 5 minute) recorder statistics of the charged / discharged
+ * energy counters and the electricity price. Same look as the Enphase
+ * earnings card.
+ *
+ *   type: custom:victron-earnings-card
+ *   charged_entity: sensor.victron_battery_history_chargedenergy_223
+ *   discharged_entity: sensor.victron_battery_history_dischargedenergy_223
+ *   price_entity: sensor.zonneplan_current_electricity_tariff   (EUR/kWh)
+ *   export_price_entity: (optional) price when the battery feeds the grid
+ *   investment: (optional) euro, for the payback tile
+ * =================================================================== */
+
+const VIC_T = {
+  en: { title: "Home battery", today: "Today", yesterday: "Yesterday", month: "This month", year: "This year", total: "Total",
+        since: "since", bought: "charged", sold: "discharged", avgin: "Avg. charge price", avgout: "Avg. discharge price",
+        eff: "Efficiency", paid: "paid back", noconf: "Set the battery energy sensors and the price sensor", loading: "Reading the history…",
+        noprice: "kWh without a price (not counted)", perkwh: "per kWh", net: "earned on price difference" },
+  nl: { title: "Thuisbatterij", today: "Vandaag", yesterday: "Gisteren", month: "Deze maand", year: "Dit jaar", total: "Totaal",
+        since: "sinds", bought: "geladen", sold: "ontladen", avgin: "Gem. laadprijs", avgout: "Gem. ontlaadprijs",
+        eff: "Rendement", paid: "terugverdiend", noconf: "Kies de batterij-energiesensoren en de prijssensor", loading: "Historie wordt gelezen…",
+        noprice: "kWh zonder prijs (niet meegeteld)", perkwh: "per kWh", net: "verdiend op het prijsverschil" },
+  de: { title: "Heimspeicher", today: "Heute", yesterday: "Gestern", month: "Diesen Monat", year: "Dieses Jahr", total: "Gesamt",
+        since: "seit", bought: "geladen", sold: "entladen", avgin: "Ø Ladepreis", avgout: "Ø Entladepreis",
+        eff: "Wirkungsgrad", paid: "amortisiert", noconf: "Energie-Sensoren der Batterie und Preissensor wählen", loading: "Verlauf wird gelesen…",
+        noprice: "kWh ohne Preis (nicht gezählt)", perkwh: "je kWh", net: "verdient am Preisunterschied" },
+};
+
+class VictronEarningsCard extends EnphaseBaseCard {
+  static getStubConfig(hass) {
+    const ids = Object.keys(hass?.states || {});
+    const pick = (re) => ids.find((i) => i.startsWith("sensor.") && re.test(i)) || "";
+    return {
+      charged_entity: pick(/victron.*battery.*history.*chargedenergy/) || pick(/battery.*charged.*energy/),
+      discharged_entity: pick(/victron.*battery.*history.*dischargedenergy/) || pick(/battery.*discharged.*energy/),
+      price_entity: pick(/zonneplan_current_electricity_tariff$/) || pick(/electricity.*price|stroomprijs|energieprijs/),
+    };
+  }
+
+  static getConfigForm() {
+    const ent = (name) => ({ name, selector: { entity: { domain: "sensor" } } });
+    return {
+      schema: [{ name: "title", selector: { text: {} } }, ent("charged_entity"), ent("discharged_entity"), ent("price_entity"), ent("export_price_entity"),
+        { name: "investment", selector: { number: { min: 0, max: 200000, step: 100, unit_of_measurement: "€", mode: "box" } } }, STYLE_FIELD, SIZE_FIELD],
+      computeLabel: (s) => ({ title: "Title / Titel", charged_entity: "Charged energy (kWh, total) / Geladen energie", discharged_entity: "Discharged energy (kWh, total) / Ontladen energie",
+        price_entity: "Price (EUR/kWh) / Prijs", export_price_entity: "Price when feeding the grid (optional) / Prijs bij teruglevering (optioneel)",
+        investment: "Investment / Investering", style: "Style / Stijl", size: "Size / Grootte" })[s.name],
+    };
+  }
+
+  getCardSize() { return 4; }
+
+  _v(key) { return (VIC_T[(this._locale() || "en").slice(0, 2)] || VIC_T.en)[key] || VIC_T.en[key]; }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._built) this._build();
+    const c = this._config;
+    if (!this._data && !this._loading && c.charged_entity && c.discharged_entity && c.price_entity) this._load();
+    else if (this._data && Date.now() - this._loadedAt > 10 * 60 * 1000 && !this._loading) this._load();
+    this._update();
+  }
+
+  _build() {
+    this.shadowRoot.innerHTML = `
+      <style>${SIZE_STYLE}${XSTYLE}${EARN_STYLE}${GLASS}${CLEAN}${LUX_STYLE}
+        .small-note { font-size: .72rem; color: var(--secondary-text-color); margin-top: 10px; }
+        .pnow { cursor: default; } .small-note:empty { display: none; }</style>
+      <ha-card>
+        <div class="top"><div class="title">${esc(this._config.title || this._v("title"))}</div><span class="pnow"></span></div>
+        <button class="hero"><svg class="spark" viewBox="0 0 300 60" preserveAspectRatio="none">
+            <defs><linearGradient id="spv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(255,176,32,.45)"/><stop offset="1" stop-color="rgba(255,176,32,0)"/></linearGradient></defs>
+            <path class="a" d=""/><path class="l" d=""/></svg>
+          <span class="cap">${esc(this._v("today"))}</span><b class="eur">–</b><span class="split"></span></button>
+        <div class="tiles">
+          <button class="tile t-yday"><span>${esc(this._v("yesterday"))}</span><b>–</b><small></small></button>
+          <button class="tile t-month"><span>${esc(this._v("month"))}</span><b>–</b><small></small></button>
+          <button class="tile t-year"><span>${esc(this._v("year"))}</span><b>–</b><small></small></button>
+        </div>
+        <div class="tiles">
+          <button class="tile t-total"><span>${esc(this._v("total"))}</span><b>–</b><small></small></button>
+          <button class="tile t-in"><span>${esc(this._v("avgin"))}</span><b>–</b><small></small></button>
+          <button class="tile t-out"><span>${esc(this._v("avgout"))}</span><b>–</b><small></small></button>
+        </div>
+        <div class="small-note msg"></div>
+      </ha-card>`;
+    const q = (s) => this.shadowRoot.querySelector(s);
+    const c = () => this._config;
+    q(".hero").addEventListener("click", () => this._more(c().discharged_entity));
+    q(".t-total").addEventListener("click", () => this._more(c().charged_entity));
+    q(".t-in").addEventListener("click", () => this._more(c().price_entity));
+    q(".t-out").addEventListener("click", () => this._more(c().export_price_entity || c().price_entity));
+    this._built = true;
+  }
+
+  async _load() {
+    this._loading = true;
+    try {
+      const h = this._hass, c = this._config;
+      const now = Date.now();
+      const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+      const fineFrom = dayStart.getTime() - 86400000; // yesterday and today at 5 minutes, older at 1 hour
+      const first = c.since ? new Date(c.since) : new Date(new Date().getFullYear() - 1, 0, 1);
+      const ids = [c.charged_entity, c.discharged_entity, c.price_entity, ...(c.export_price_entity ? [c.export_price_entity] : [])];
+      const call = (period, start, end) => h.callWS({ type: "recorder/statistics_during_period", start_time: new Date(start).toISOString(),
+        end_time: new Date(end).toISOString(), statistic_ids: ids, period, types: ["change", "mean"] });
+      const [hourly, fine] = await Promise.all([call("hour", first.getTime(), fineFrom), call("5minute", fineFrom, now)]);
+      const toMs = (v) => (typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : Date.parse(v));
+      const buckets = new Map(); // start -> {ch, di, p, pe}
+      const add = (res, span) => {
+        const put = (id, field, key) => {
+          for (const r of res[id] || []) {
+            const t = toMs(r.start);
+            let b = buckets.get(t); if (!b) { b = { t, span }; buckets.set(t, b); }
+            if (r[field] != null) b[key] = r[field];
+          }
+        };
+        put(c.charged_entity, "change", "ch"); put(c.discharged_entity, "change", "di");
+        put(c.price_entity, "mean", "p"); if (c.export_price_entity) put(c.export_price_entity, "mean", "pe");
+      };
+      add(hourly, 3600000); add(fine, 300000);
+      const rows = [...buckets.values()].sort((a, b) => a.t - b.t);
+      let lastP = null, lastPe = null; const days = new Map(); const tot = { ch: 0, di: 0, cost: 0, rev: 0, noPrice: 0 };
+      const mark = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+      for (const r of rows) {
+        if (r.p != null && r.p >= -1 && r.p < 5) lastP = r.p;
+        if (r.pe != null && r.pe >= -1 && r.pe < 5) lastPe = r.pe;
+        const ch = Math.max(0, r.ch || 0), di = Math.max(0, r.di || 0);
+        if (!ch && !di) continue;
+        const p = r.p != null ? r.p : lastP, pe = c.export_price_entity ? (r.pe != null ? r.pe : lastPe) : p;
+        const k = mark(r.t); let d = days.get(k); if (!d) { d = { t: k, ch: 0, di: 0, cost: 0, rev: 0, noPrice: 0 }; days.set(k, d); }
+        if (p == null || pe == null) { d.noPrice += ch + di; continue; }
+        d.ch += ch; d.di += di; d.cost += ch * p; d.rev += di * pe;
+      }
+      const list = [...days.values()].sort((a, b) => a.t - b.t);
+      for (const d of list) { tot.ch += d.ch; tot.di += d.di; tot.cost += d.cost; tot.rev += d.rev; tot.noPrice += d.noPrice; }
+      this._data = { list, tot, since: list.find((d) => d.ch + d.di > 0)?.t };
+      this._loadedAt = Date.now();
+    } catch (err) {
+      this._data = { list: [], tot: { ch: 0, di: 0, cost: 0, rev: 0, noPrice: 0 }, error: String(err?.message || err) };
+      this._loadedAt = Date.now();
+    }
+    this._loading = false;
+    this._update();
+  }
+
+  _sum(from, to) {
+    const out = { ch: 0, di: 0, cost: 0, rev: 0 };
+    for (const d of this._data.list) if (d.t >= from && d.t < to) { out.ch += d.ch; out.di += d.di; out.cost += d.cost; out.rev += d.rev; }
+    out.eur = out.rev - out.cost;
+    return out;
+  }
+
+  _update() {
+    if (!this._built) return;
+    const q = (s) => this.shadowRoot.querySelector(s);
+    const c = this._config, loc = this._locale();
+    const msg = q(".msg");
+    if (!c.charged_entity || !c.discharged_entity || !c.price_entity) { msg.textContent = this._v("noconf"); return; }
+    if (!this._data) { msg.textContent = this._v("loading"); return; }
+    const eur = (v, d = 2) => (v == null ? "–" : v.toLocaleString(loc, { style: "currency", currency: "EUR", minimumFractionDigits: d, maximumFractionDigits: d }));
+    const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+    const t0 = dayStart.getTime(), DAY = 86400000;
+    const today = this._sum(t0, t0 + DAY), yday = this._sum(t0 - DAY, t0);
+    const m0 = new Date(dayStart.getFullYear(), dayStart.getMonth(), 1).getTime();
+    const y0 = new Date(dayStart.getFullYear(), 0, 1).getTime();
+    const month = this._sum(m0, t0 + DAY), year = this._sum(y0, t0 + DAY), all = this._sum(0, t0 + DAY);
+    countTo(q(".eur"), today.eur, eur);
+    q(".split").textContent = `${fmt(today.di, 1)} kWh ${this._v("sold")} · ${fmt(today.ch, 1)} kWh ${this._v("bought")}`;
+    const tile = (sel, s, big) => { q(`${sel} b`).textContent = eur(s.eur, big ? 0 : 2); q(`${sel} small`).textContent = `${fmt(s.di, 0)} / ${fmt(s.ch, 0)} kWh`; };
+    tile(".t-yday", yday); tile(".t-month", month, true); tile(".t-year", year, true);
+    q(".t-total b").textContent = eur(all.eur, 0);
+    const inv = Number(c.investment);
+    q(".t-total small").textContent = inv > 0 ? `${Math.round((all.eur / inv) * 100)} % ${this._v("paid")}` : (this._data.since ? `${this._v("since")} ${new Date(this._data.since).toLocaleDateString(loc, { month: "short", year: "numeric" })}` : "");
+    const avgIn = all.ch > 0 ? all.cost / all.ch : null, avgOut = all.di > 0 ? all.rev / all.di : null;
+    q(".t-in b").textContent = eur(avgIn, 3); q(".t-in small").textContent = this._v("perkwh");
+    q(".t-out b").textContent = eur(avgOut, 3);
+    q(".t-out small").textContent = all.ch > 0 ? `${this._v("eff")} ${fmt((all.di / all.ch) * 100, 0)} %` : "";
+    const pn = this._hass.states[c.price_entity]?.state, pv = parseFloat(pn);
+    q(".pnow").innerHTML = Number.isFinite(pv) ? `<b>${eur(pv, 3)}</b> <span class="cap">${this._v("perkwh")}</span>` : "";
+    msg.textContent = this._data.error ? this._data.error : (this._data.tot.noPrice > 1 ? `${fmt(this._data.tot.noPrice, 0)} ${this._v("noprice")}` : "");
+    this._spark();
+  }
+
+  _spark() {
+    const list = this._data.list.slice(-30), vals = list.map((d) => d.rev - d.cost);
+    const sig = vals.map((v) => v.toFixed(2)).join();
+    if (sig === this._sparkSig) return;
+    this._sparkSig = sig;
+    const svg = this.shadowRoot.querySelector(".spark");
+    if (vals.length < 3) { svg.style.display = "none"; return; }
+    svg.style.display = "";
+    const hi = Math.max(0.01, ...vals), lo = Math.min(0, ...vals);
+    const pts = vals.map((v, i) => [(i / (vals.length - 1)) * 300, 56 - ((v - lo) / (hi - lo)) * 50]);
+    let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], mx = (x0 + x1) / 2;
+      d += ` C${mx.toFixed(1)},${y0.toFixed(1)} ${mx.toFixed(1)},${y1.toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`;
+    }
+    svg.querySelector(".l").setAttribute("d", d);
+    svg.querySelector(".a").setAttribute("d", `${d} L300,60 L0,60 Z`);
+  }
+}
+
 const EARN_STYLE = `
   .top { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom: 12px; }
   .pnow { font-size: .8rem; cursor: pointer; }
@@ -5098,6 +5303,8 @@ const CARDS = [
    "Calendar of daily production, months compared with last year, and records."],
   ["enphase-earnings-card", EnphaseEarningsCard, "Enphase earnings",
    "What your panels saved and earned in euro, with today's day-ahead price."],
+  ["victron-earnings-card", VictronEarningsCard, "Victron battery earnings",
+   "What the home battery earned on the price difference, per day, month and year, from the recorder statistics and the electricity price."],
   ["enphase-earnings-history-card", EnphaseEarningsHistoryCard, "Enphase earnings history",
    "Euro earned per day, month and year with day-ahead prices: self-use and export stacked, best day and averages."],
   ["enphase-payback-card", EnphasePaybackCard, "Enphase payback",
