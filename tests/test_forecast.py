@@ -308,3 +308,28 @@ def test_freeze_option_is_off_by_default():
     from custom_components.enphase_envoy_local.const import CONF_FORECAST_FREEZE
 
     assert CONF_FORECAST_FREEZE == "forecast_freeze"
+
+
+def test_sky_correction_learns_a_low_sun_shortfall():
+    key_low, key_high = fc.sky_cell(50.0, 8.0), fc.sky_cell(500.0, 40.0)
+    assert key_low != key_high
+    assert fc.sky_cell(10.0, -2.0) is None
+    rows = [(key_low, 1000.0, 700.0)] * 50 + [(key_high, 1000.0, 1000.0)] * 50
+    sky = fc.learn_sky(rows, 1000.0)
+    assert 0.68 < sky[key_low] < 0.75
+    assert key_high not in sky
+
+
+def test_quarter_split_keeps_the_hour_and_follows_the_light():
+    end = datetime(2026, 6, 21, 12, tzinfo=UTC)
+    quarter = timedelta(minutes=15)
+    ends = [end - 3 * quarter, end - 2 * quarter, end - quarter, end]
+    weather = fc.Weather(
+        ghi=dict(zip(ends, (100.0, 100.0, 600.0, 600.0))),
+        dni=dict.fromkeys(ends, 0.0),
+        dhi=dict(zip(ends, (100.0, 100.0, 600.0, 600.0))),
+    )
+    infos = [{"tilt": 30.0, "azimuth": 180.0, "factor": 2.0}]
+    out = fc.quarter_split({end: 800.0}, weather, infos, LAT, LON)
+    assert sum(out.values()) == pytest.approx(800.0)
+    assert out[ends[3]] > 4 * out[ends[0]]

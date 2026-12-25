@@ -17,7 +17,7 @@
  *   demo: false                                    # fake sunny values (screenshots)
  */
 
-const CARD_VERSION = "1.29.0";
+const CARD_VERSION = "1.33.0";
 const TAG = "enphase-panel-layout-card";
 
 const PHASE_COLORS = { L1: "#8d6e63", L2: "#455a64", L3: "#9e9e9e" };
@@ -2453,6 +2453,12 @@ class EnphaseForecastCard extends HTMLElement {
     return rows.map(([t, wh]) => [Date.parse(t), wh]);
   }
 
+  _quarters() {
+    // Expected production per quarter hour, keyed by the quarter end.
+    const rows = this._fc?.attributes.quarters || [];
+    return rows.map(([t, wh]) => [Date.parse(t), wh]);
+  }
+
   async _loadActual() {
     // Actual production per hour from the statistics of the production sensors.
     const hass = this._hass;
@@ -2614,7 +2620,12 @@ class EnphaseForecastCard extends HTMLElement {
     const x0 = sunny.length ? Math.min(...sunny) - 2 * 3600000 : from + 6 * 3600000;
     const x1 = sunny.length ? Math.max(...sunny) + 3600000 : from + 20 * 3600000;
     const actLine = useFine ? fineDay : actDay;
-    const peak = Math.max(50, ...expDay.map(([, v]) => v), ...actLine.map(([, v]) => v)) * 1.12;
+    // The expected line per quarter hour when the forecast has it (as mean watts:
+    // the same scale as the per-minute production and the hourly Wh).
+    const quarters = this._quarters().filter(([t]) => t > from && t <= to).map(([t, wh]) => [t, wh * 4]);
+    const useQuarters = quarters.length >= 4 * expDay.length * 0.9 && quarters.length > 0;
+    const expLine = useQuarters ? quarters : expDay;
+    const peak = Math.max(50, ...expLine.map(([, v]) => v), ...actLine.map(([, v]) => v)) * 1.12;
     const X = (t) => ((t - x0) / (x1 - x0)) * 1000;
     const Y = (v) => 200 - (v / peak) * 190;
     const mid = (t) => t - 1800000;
@@ -2624,11 +2635,12 @@ class EnphaseForecastCard extends HTMLElement {
     const area = (rows, m = mid) =>
       rows.length ? `${path(rows, m)}L${X(m(rows[rows.length - 1][0])).toFixed(1)},200L${X(m(rows[0][0])).toFixed(1)},200Z` : "";
     const smoothRows = (rows, m = mid) => rows.filter(([t]) => m(t) >= x0 - 3600000 && m(t) <= x1 + 3600000);
-    const e = smoothRows(expDay);
+    const midQ = useQuarters ? (t) => t - 450000 : mid; // middle of the quarter or hour
+    const e = smoothRows(expLine, midQ);
     const am = useFine ? midF : mid;
     const a = smoothRows(actLine, am);
-    q(".exp-line").setAttribute("d", path(e));
-    q(".exp-area").setAttribute("d", area(e));
+    q(".exp-line").setAttribute("d", path(e, midQ));
+    q(".exp-area").setAttribute("d", area(e, midQ));
     q(".act-line").setAttribute("d", past ? path(a, am) : "");
     q(".act-area").setAttribute("d", past ? area(a, am) : "");
     const nowLine = q(".now");
@@ -2651,7 +2663,7 @@ class EnphaseForecastCard extends HTMLElement {
     for (let i = 1; i <= 3; i++) grid.push(`<line class="h" x1="0" x2="1000" y1="${(200 - i * 50).toFixed(0)}" y2="${(200 - i * 50).toFixed(0)}"/>`);
     q(".grid").innerHTML = grid.join("");
     q(".xlabels").innerHTML = labels.join("");
-    this._view = { x0, x1, expDay, actDay, past, fineDay: useFine ? fineDay : null };
+    this._view = { x0, x1, expDay, actDay, past, fineDay: useFine ? fineDay : null, quarters: useQuarters ? quarters : null };
 
     const cal = this._fc?.attributes.calibration || {};
     const n = Math.min(...Object.values(cal).map((c) => c.calibration_days ?? 0));
@@ -2678,10 +2690,12 @@ class EnphaseForecastCard extends HTMLElement {
     line.style.display = "";
     const box = q(".chart svg").getBoundingClientRect();
     const f = (e.clientX - box.left) / box.width;
-    const { x0, x1, expDay, actDay, past, fineDay } = this._view;
+    const { x0, x1, expDay, actDay, past, fineDay, quarters } = this._view;
     const t = x0 + f * (x1 - x0);
     const end = Math.ceil(t / 3600000) * 3600000;
-    const exp = expDay.find(([h]) => h === end)?.[1];
+    const quarterEnd = Math.ceil(t / 900000) * 900000;
+    const expW = quarters?.find(([h]) => h === quarterEnd)?.[1];
+    const exp = expW != null ? expW : expDay.find(([h]) => h === end)?.[1];
     const minEnd = Math.ceil(t / 60000) * 60000;
     const fineAct = fineDay ? fineDay.find(([m]) => m === minEnd)?.[1] : undefined;
     const act = fineAct != null ? fineAct : actDay.find(([h]) => h === end)?.[1];
@@ -2691,7 +2705,7 @@ class EnphaseForecastCard extends HTMLElement {
     line.setAttribute("x2", x);
     const fmt = (d) => d.toLocaleTimeString(this._locale(), { hour: "2-digit", minute: "2-digit" });
     tip.innerHTML = `<b>${fmt(new Date(fineAct != null ? minEnd : end - 3600000))}${fineAct != null ? "" : "–" + fmt(new Date(end))}</b>
-      <span><i class="lg-exp"></i>${esc(this._t("expected"))} ${exp == null ? "–" : Math.round(exp) + " Wh"}</span>
+      <span><i class="lg-exp"></i>${esc(this._t("expected"))} ${exp == null ? "–" : Math.round(exp) + (expW != null ? " W" : " Wh")}</span>
       ${past ? `<span><i class="lg-act"></i>${esc(this._t("actual"))} ${act == null ? "–" : Math.round(act) + (fineAct != null ? " W" : " Wh")}</span>` : ""}`;
     tip.hidden = false;
     tip.style.left = `${Math.min(Math.max(f * 100, 12), 88)}%`;

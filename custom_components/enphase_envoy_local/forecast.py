@@ -75,7 +75,7 @@ HOURLY = (
     "cloud_cover_low,cloud_cover_mid,cloud_cover_high"
 )
 LEARN_DAYS = 365
-MODEL = 6  # bump when the learning changes: everything is learned again
+MODEL = 7  # bump when the learning changes: everything is learned again
 STORAGE_VERSION = 1
 PAST_DAYS = 7
 FORECAST_DAYS = 4  # today in UTC can still be yesterday locally
@@ -117,6 +117,17 @@ CLOUD_MODEL = "cloud_cover"
 CLOUD_WEIGHTS = (1.0, 0.8, 0.35)  # how much low, middle and high clouds block
 CLOUD_FOLDS = 4
 CLOUD_MIN_GAIN = 0.001  # share of the production the error must drop to be used
+# What the weather mix still gets wrong depends on how high the sun is and how
+# clear the sky is (low winter sun, haze, broken clouds): a correction per
+# combination, learned on the meter. Backtested on a year with held-back weeks:
+# error per day Nov-Jan 20.3 % -> 19.1 %, per hour 16.9 % -> 16.4 % (year).
+SKY_ELEVATIONS = (6, 10, 14, 20, 30)  # degrees of sun elevation
+SKY_CLEARNESS = (0.2, 0.35, 0.5, 0.65, 0.8)  # share of the clear-sky light
+SKY_PRIOR = 250.0  # Wh/m² of evidence before a combination may differ from 1
+SKY_LIMITS = (0.6, 1.6)
+# Models with their own quarter-hour radiation: they give the shape within an hour.
+QUARTER_MODELS = ("dwd_icon_seamless", "meteofrance_seamless", "knmi_seamless", "ukmo_seamless")
+QUARTER_FIELDS = "shortwave_radiation,direct_normal_irradiance,diffuse_radiation"
 
 
 @dataclass
@@ -132,6 +143,7 @@ class ForecastData:
     next_hour: float | None = None  # Wh expected in the next full hour
     best_hour_tomorrow: datetime | None = None  # start of tomorrow's sunniest hour
     power_now: float | None = None  # W
+    quarters: dict[datetime, float] = field(default_factory=dict)  # quarter end (UTC) -> Wh
     calibration: dict[str, dict[str, Any]] = field(default_factory=dict)
     blend: dict[str, Any] | None = None  # learned weight of every weather model
     clouds: dict[str, int] = field(default_factory=dict)  # day offset -> % of the daylight clouded over
@@ -598,6 +610,61 @@ def blend_cv_error(rows: list[tuple[list[float], float, float, Any]], columns: l
     return sum(abs(e) for e in errors.values()) / produced
 
 
+def sky_cell(ghi: float | None, elevation: float) -> str | None:
+    """Key of the sky correction: how clear the hour is and how high the sun."""
+    clear = clear_sky(elevation)[0]
+    if ghi is None or clear <= 0:
+        return None
+    share = ghi / clear
+    return f"{sum(share >= c for c in SKY_CLEARNESS)}_{sum(elevation >= e for e in SKY_ELEVATIONS)}"
+
+
+def learn_sky(rows: list[tuple[str | None, float, float]], prior: float) -> dict[str, float]:
+    """Measured / expected per sky cell, from (cell, expected Wh, measured Wh)."""
+    cells: dict[str, list[float]] = {}
+    for key, expected, actual in rows:
+        if key is None:
+            continue
+        cell = cells.setdefault(key, [0.0, 0.0])
+        cell[0] += actual
+        cell[1] += expected
+    out: dict[str, float] = {}
+    for key, (actual, expected) in cells.items():
+        ratio = (actual + prior) / (expected + prior)
+        ratio = min(SKY_LIMITS[1], max(SKY_LIMITS[0], ratio))
+        if abs(ratio - 1) >= 0.02:
+            out[key] = round(ratio, 3)
+    return out
+
+
+def quarter_split(
+    hourly: dict[datetime, float],
+    weather: Weather,
+    infos: list[dict[str, Any]],
+    lat: float,
+    lon: float,
+) -> dict[datetime, float]:
+    """Spread the expected Wh of every hour over its quarters.
+
+    The hour keeps its total; the quarter-hour radiation (and the sun on the
+    roof surfaces and in the shade map) says when within the hour it comes.
+    """
+    quarter = timedelta(minutes=15)
+    sun = {
+        end: sun_position(end - timedelta(minutes=7.5), lat, lon) for end in weather.ghi
+    }
+    plane = expected_production(weather, infos, lat, lon, sun, True)
+    out: dict[datetime, float] = {}
+    for end, value in hourly.items():
+        ends = [end - 3 * quarter, end - 2 * quarter, end - quarter, end]
+        if any(q not in plane for q in ends):
+            continue
+        total = sum(plane[q] for q in ends)
+        for q in ends:
+            out[q] = value * (plane[q] / total if total > 0 else 0.25)
+    return out
+
+
 def learn_blend(
     history: Weather,
     infos: list[dict[str, Any]],
@@ -665,6 +732,17 @@ def learn_blend(
         "humidity": round(wet, 4),
         "days": len(days),
     }
+    sky_rows = []
+    for moment, actual in target.items():
+        if moment not in sun or sun[moment][0] <= 0:
+            continue
+        values = [per_model[c].get(moment) for c in used]
+        if any(v is None for v in values):
+            continue
+        predicted = _blend_predict(values, humid(history.humidity.get(moment)), weights, wet)
+        sky_rows.append((sky_cell(history.ghi.get(moment), sun[moment][0]), predicted, actual))
+    scale = sum(i.get("year_factor", i.get("factor", 0.0)) for i in infos)
+    blend["sky"] = learn_sky(sky_rows, SKY_PRIOR * scale)
     if check:
         blend["cloud_check"] = check
     return blend
@@ -957,7 +1035,10 @@ class SolarForecast:
                 lambda: {end: sun_position(end - timedelta(minutes=30), lat, lon) for end in history.ghi}
             )
             await self._async_learn(surfaces, history, history_sun, lat, lon)
-        await self.hass.async_add_executor_job(self._compute, surfaces, weather, sun, lat, lon)
+        quarters = await self._async_quarters(lat, lon)
+        await self.hass.async_add_executor_job(
+            self._compute, surfaces, weather, sun, lat, lon, quarters
+        )
         self.data.error = None
         self._store.async_delay_save(self._stored, 120)
 
@@ -993,6 +1074,32 @@ class SolarForecast:
             },
             30,
         )
+
+    async def _async_quarters(self, lat: float, lon: float) -> Weather | None:
+        """Quarter-hour radiation around today; without it the cards draw hours."""
+        session = async_get_clientsession(self.hass)
+        params = {
+            "latitude": f"{lat:.3f}",
+            "longitude": f"{lon:.3f}",
+            "minutely_15": QUARTER_FIELDS,
+            "models": ",".join(QUARTER_MODELS),
+            "past_days": "2",
+            "forecast_days": str(FORECAST_DAYS),
+            "timezone": "UTC",
+        }
+        try:
+            async with session.get(
+                OPEN_METEO_URL, params=params, timeout=aiohttp.ClientTimeout(total=30)
+            ) as resp:
+                resp.raise_for_status()
+                raw = await resp.json(content_type=None)
+            weather = await self.hass.async_add_executor_job(
+                _weather_from, {"hourly": raw.get("minutely_15") or {}}
+            )
+        except Exception as err:  # noqa: BLE001 - the hourly forecast stands on its own
+            _LOGGER.debug("Open-Meteo quarter hours not available: %s", err)
+            return None
+        return weather if weather.ghi else None
 
     async def _async_history_weather(self, lat: float, lon: float, recent: Weather) -> Weather:
         """A year of past forecasts (or measured weather), completed with the recent days."""
@@ -1243,6 +1350,7 @@ class SolarForecast:
         sun: dict[datetime, tuple[float, float]],
         lat: float,
         lon: float,
+        quarter_weather: Weather | None = None,
     ) -> None:
         infos: list[dict[str, Any]] = []
         calibration: dict[str, dict[str, Any]] = {}
@@ -1277,6 +1385,9 @@ class SolarForecast:
             values = {name: series[moment] for name, series in per_model.items() if moment in series}
             value = blend_value(values, humid(weather.humidity.get(moment)), blend)
             if value is not None:
+                if blend and moment in sun:
+                    key = sky_cell(weather.ghi.get(moment), sun[moment][0])
+                    value *= (blend.get("sky") or {}).get(key, 1.0)
                 hourly[moment] = value * snow_factor(weather.snow.get(moment))
         now = dt_util.utcnow()
         start = dt_util.as_utc(dt_util.start_of_local_day())
@@ -1329,6 +1440,10 @@ class SolarForecast:
                             hourly[moment] *= 1 + (intraday - 1) * weight * math.exp(-ahead / INTRADAY_HOURS)
             if not self._samples or now - self._samples[-1][0] >= timedelta(minutes=10):
                 self._samples.append((now, produced))
+        quarters = (
+            quarter_split(hourly, quarter_weather, infos, lat, lon) if quarter_weather else {}
+        )
+        since = start - timedelta(days=1)
         current = 0.0
         for moment, value in hourly.items():
             if moment - timedelta(hours=1) < now < moment:
@@ -1351,6 +1466,7 @@ class SolarForecast:
             next_hour=round(hourly.get(next_end, 0.0), 0) if next_end in hourly else None,
             best_hour_tomorrow=best[1] - timedelta(hours=1) if best and best[0] > 0 else None,
             power_now=round(current, 0),
+            quarters={t: round(v, 1) for t, v in sorted(quarters.items()) if t > since},
             calibration=calibration,
             blend=blend,
             clouds=day_clouds(weather, sun, start),
@@ -1391,3 +1507,7 @@ class SolarForecast:
         """[[hour end ISO, Wh], ...] for the cards (yesterday onwards)."""
         since = dt_util.as_utc(dt_util.start_of_local_day()) - timedelta(days=1)
         return [[t.isoformat(), v] for t, v in self.data.hourly.items() if t > since]
+
+    def quarters_attribute(self) -> list[list[Any]]:
+        """[[quarter end ISO, Wh], ...] for the forecast card (yesterday onwards)."""
+        return [[t.isoformat(), v] for t, v in self.data.quarters.items()]

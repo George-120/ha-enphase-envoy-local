@@ -1212,7 +1212,7 @@ class EnvoyForecastSensor(EnvoyEntity, SensorEntity):
 
     entity_description: ForecastSensorDescription
     _unrecorded_attributes = frozenset(
-        {"hourly", "calibration", "weather_models", "accuracy", "updated", "error"}
+        {"hourly", "quarters", "calibration", "weather_models", "accuracy", "updated", "error"}
     )
 
     @property
@@ -1233,6 +1233,7 @@ class EnvoyForecastSensor(EnvoyEntity, SensorEntity):
         fc = self.coordinator.forecast
         return {
             "hourly": fc.hourly_attribute(),
+            "quarters": fc.quarters_attribute(),
             "calibration": fc.data.calibration,
             # How far every weather model is trusted here (learned), the mean
             # error per day of the day-ahead forecast over the last 30 days and
